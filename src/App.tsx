@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -50,8 +50,8 @@ const App = () => (
               <Route path="/admin" element={<AdminRoute><Dashboard /></AdminRoute>} />
               <Route path="/admin/children" element={<AdminRoute><ChildrenList /></AdminRoute>} />
               <Route path="/admin/children/:childId" element={<AdminRoute><StaffChildProfile /></AdminRoute>} />
-              <Route path="/admin/meals" element={<AdminRoute><MealTracker /></AdminRoute>} />
-              <Route path="/admin/growth" element={<AdminRoute><GrowthMonitor /></AdminRoute>} />
+              <Route path="/admin/meals" element={<AdminRoute><Navigate to="/admin" replace /></AdminRoute>} />
+              <Route path="/admin/growth" element={<AdminRoute><Navigate to="/admin" replace /></AdminRoute>} />
               <Route path="/admin/alerts" element={<AdminRoute><AlertsPage /></AdminRoute>} />
               <Route path="/admin/reports" element={<AdminRoute><ReportsPage /></AdminRoute>} />
               <Route path="/admin/bhws" element={<AdminRoute><BhwManagement /></AdminRoute>} />
@@ -66,11 +66,13 @@ const App = () => (
               <Route path="/bhw/growth" element={<AdminRoute allowedRoles={["bhw"]}><GrowthMonitor /></AdminRoute>} />
               <Route path="/bhw/alerts" element={<AdminRoute allowedRoles={["bhw"]}><AlertsPage /></AdminRoute>} />
               <Route path="/bhw/reports" element={<AdminRoute allowedRoles={["bhw"]}><ReportsPage /></AdminRoute>} />
+              <Route path="/bhw/guardians" element={<AdminRoute allowedRoles={["bhw"]}><GuardiansPage /></AdminRoute>} />
 
               <Route path="/user" element={<UserRoute><UserLayout><UserPortal /></UserLayout></UserRoute>} />
               <Route path="/user/profile" element={<UserRoute><UserLayout><UserProfile /></UserLayout></UserRoute>} />
               <Route path="/user/meals" element={<UserRoute><UserLayout><UserMealsPage /></UserLayout></UserRoute>} />
               <Route path="/user/growth" element={<UserRoute><UserLayout><UserGrowthPage /></UserLayout></UserRoute>} />
+              <Route path="/user/reports" element={<UserRoute><UserLayout><ReportsPage /></UserLayout></UserRoute>} />
               <Route path="/user/children/:childId" element={<UserRoute><UserLayout><UserChildProfile /></UserLayout></UserRoute>} />
 
               <Route path="*" element={<NotFound />} />

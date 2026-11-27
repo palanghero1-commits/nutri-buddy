@@ -456,7 +456,7 @@ export default function UserRegister() {
           </div>
 
           {!isVerified ? (
-            <form onSubmit={handleVerification} className="mt-8 space-y-5">
+            <form onSubmit={handleVerification} className="auth-form mt-8 space-y-5">
               <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
                 <div className="flex items-start gap-3">
                   <MapPin className="mt-0.5 h-4 w-4 text-primary" />
@@ -581,7 +581,7 @@ export default function UserRegister() {
               </button>
             </form>
           ) : (
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          <form onSubmit={handleSubmit} className="auth-form mt-8 space-y-5">
             <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
               <CheckCircle2 className="mt-0.5 h-4 w-4 text-primary" />
               <div>

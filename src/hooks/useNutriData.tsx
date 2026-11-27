@@ -89,6 +89,18 @@ function toFixedNumber(value: number, digits = 1) {
   return Number(value.toFixed(digits));
 }
 
+function normalizeGuardianAddress(address: Child["guardianAddress"]): Child["guardianAddress"] {
+  if (!address) return undefined;
+  return {
+    purok: normalizeDataEncoding(address.purok),
+    hacienda: normalizeDataEncoding(address.hacienda),
+    street: normalizeDataEncoding(address.street),
+    barangay: normalizeDataEncoding(address.barangay),
+    cityMunicipality: normalizeDataEncoding(address.cityMunicipality),
+    province: normalizeDataEncoding(address.province),
+  };
+}
+
 function calculateBmi(weight: number, height: number) {
   const meters = height / 100;
   if (!meters) return 0;
@@ -253,28 +265,33 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
 
     let isActive = true;
 
-    apiRequest<NutritionResponse>("/api/nutrition")
-      .then((data) => {
+    const loadNutrition = async () => {
+      try {
+        const data = await apiRequest<NutritionResponse>("/api/nutrition");
         if (!isActive) return;
         setChildProfiles(data.children);
         setMealEntries(data.mealEntries);
         setGrowthData(data.growthData);
         setActionPlanRecords(Object.fromEntries((data.actionPlans ?? []).map((plan) => [plan.childId, plan])));
         setIsDemoFallbackActive(false);
-      })
-      .catch((error) => {
+      } catch (error) {
         if (!isActive) return;
         console.error("Nutrition database unavailable.", error);
         setChildProfiles([]);
         setMealEntries([]);
         setGrowthData({});
         setIsDemoFallbackActive(true);
-      });
+      }
+    };
+
+    void loadNutrition();
+    const refreshTimer = window.setInterval(() => { void loadNutrition(); }, 30_000);
 
     return () => {
       isActive = false;
+      window.clearInterval(refreshTimer);
     };
-  }, [staffRole, staffUser?.email, currentUser]);
+  }, [staffRole, staffUser?.email, currentUser?.email]);
   const childrenWithCurrentAges = useMemo(
     () =>
       childProfiles.map((child) => {
@@ -380,7 +397,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       motherName: normalizeDataEncoding(input.motherName),
       fatherName: normalizeDataEncoding(input.fatherName) || "NOT RECORDED",
       address: normalizeDataEncoding(input.address),
-      guardianAddress: Object.fromEntries(Object.entries(input.guardianAddress).map(([key, value]) => [key, normalizeDataEncoding(value)])) as Child["guardianAddress"],
+      guardianAddress: normalizeGuardianAddress(input.guardianAddress),
       assignedArea: assignedBhw.area,
       assignedBhwName: assignedBhw.bhwName,
       assignedBhwEmail: assignedBhw.bhwEmail,
@@ -429,7 +446,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       motherName: normalizeDataEncoding(input.motherName),
       fatherName: normalizeDataEncoding(input.fatherName) || "NOT RECORDED",
       address: normalizeDataEncoding(input.address),
-      guardianAddress: Object.fromEntries(Object.entries(input.guardianAddress).map(([key, value]) => [key, normalizeDataEncoding(value)])) as Child["guardianAddress"],
+      guardianAddress: normalizeGuardianAddress(input.guardianAddress),
       assignedArea: assignedBhw.area,
       assignedBhwName: assignedBhw.bhwName,
       assignedBhwEmail: assignedBhw.bhwEmail,
@@ -453,8 +470,8 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
   };
 
   const addMealEntry = async (input: AddMealInput) => {
-    if (staffRole !== "bhw") {
-      throw new Error("Only BHW users can add feeding-program meal records.");
+    if (staffRole !== "bhw" && !currentUser) {
+      throw new Error("Sign in as a guardian or BHW to add a meal record.");
     }
 
     const nextMeal: MealEntry = {

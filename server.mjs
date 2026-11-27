@@ -243,6 +243,13 @@ function isPositiveNumber(value) {
   return Number.isFinite(Number(value)) && Number(value) > 0;
 }
 
+function getAreaForAddress(address) {
+  const normalizedAddress = String(address || "").toLowerCase();
+  if (/\bpurok\s*2\b/.test(normalizedAddress) || normalizedAddress.includes("proper")) return "Purok 2 - Proper";
+  if (/\bpurok\s*3\b/.test(normalizedAddress) || normalizedAddress.includes("hillside")) return "Purok 3 - Hillside";
+  return "Purok 1 - Riverside";
+}
+
 function isNonAdminRole(value) {
   return ["bhw", "user"].includes(String(value || "").trim().toLowerCase());
 }
@@ -408,29 +415,116 @@ async function handleApi(request, response, pathname) {
   }
 
   if (request.method === "GET" && pathname === "/api/guardians") {
-    if (!sessionHasRole(request, "admin")) {
-      sendJson(response, 403, { message: "Admin access is required to view guardians." });
+    const session = sessionHasRole(request, "admin", "bhw");
+    if (!session) {
+      sendJson(response, 403, { message: "Staff access is required to view guardians." });
       return true;
     }
     if (usingMemoryStore) {
+      const assignedArea = session.role === "bhw"
+        ? memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")?.assignedArea || ""
+        : "";
+      const visibleChildren = session.role === "admin"
+        ? memoryStore.children
+        : memoryStore.children.filter((child) => child.assignedArea === assignedArea);
+      const visibleGuardianEmails = new Set(visibleChildren.map((child) => String(child.createdByEmail || "").toLowerCase()).filter(Boolean));
       sendJson(response, 200, {
-        guardians: memoryStore.users.filter((user) => user.role === "user").map((user) => toGuardianUser(user, memoryStore.children.filter((child) => child.createdByEmail === user.email).map((child) => ({ id: child.id, name: child.name, status: child.status, ageDisplay: child.ageDisplay })))),
+        guardians: memoryStore.users
+          .filter((user) => user.role === "user" && (session.role === "admin" || visibleGuardianEmails.has(String(user.email).toLowerCase()) || (String(user.residentAddress ?? user.resident_address ?? "").trim() && getAreaForAddress(user.residentAddress ?? user.resident_address) === assignedArea)))
+          .map((user) => toGuardianUser(user, visibleChildren
+            .filter((child) => String(child.createdByEmail || "").toLowerCase() === String(user.email).toLowerCase())
+            .map((child) => ({ id: child.id, name: child.name, status: child.status, ageDisplay: child.ageDisplay })))),
       });
       return true;
     }
 
-    const [rows] = await pool.query(
-      "SELECT id, name, email, resident_address, contact_number, residency_confirmed, verification_status, created_at FROM users WHERE role = 'user' ORDER BY created_at DESC, name ASC",
-    );
-    const [childRows] = await pool.query("SELECT id, name, status, age_display, created_by_email FROM children WHERE created_by_email IS NOT NULL ORDER BY created_at DESC, name ASC");
+    let assignedArea = "";
+    if (session.role === "bhw") {
+      const [staffRows] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
+      assignedArea = staffRows[0]?.assigned_area || "";
+    }
+    const childQuery = session.role === "admin"
+      ? pool.query("SELECT id, name, status, age_display, created_by_email FROM children WHERE created_by_email IS NOT NULL ORDER BY created_at DESC, name ASC")
+      : pool.query("SELECT id, name, status, age_display, created_by_email FROM children WHERE assigned_area = ? AND created_by_email IS NOT NULL ORDER BY created_at DESC, name ASC", [assignedArea]);
+    const [childRows] = await childQuery;
+    const guardianEmails = [...new Set(childRows.map((child) => String(child.created_by_email || "").toLowerCase()).filter(Boolean))];
+    const [rows] = await pool.query("SELECT id, name, email, resident_address, contact_number, residency_confirmed, verification_status, created_at FROM users WHERE role = 'user' ORDER BY created_at DESC, name ASC");
+    const visibleGuardianEmails = new Set(guardianEmails);
+    const visibleRows = session.role === "admin" ? rows : rows.filter((guardian) => visibleGuardianEmails.has(String(guardian.email).toLowerCase()) || (String(guardian.resident_address || "").trim() && getAreaForAddress(guardian.resident_address) === assignedArea));
     const childrenByGuardian = childRows.reduce((groups, child) => {
       const email = String(child.created_by_email).toLowerCase();
       if (!groups[email]) groups[email] = [];
       groups[email].push({ id: child.id, name: child.name, status: child.status, ageDisplay: child.age_display });
       return groups;
     }, {});
-    sendJson(response, 200, { guardians: rows.map((guardian) => toGuardianUser(guardian, childrenByGuardian[String(guardian.email).toLowerCase()] ?? [])) });
+    sendJson(response, 200, { guardians: visibleRows.map((guardian) => toGuardianUser(guardian, childrenByGuardian[String(guardian.email).toLowerCase()] ?? [])) });
     return true;
+  }
+
+  const guardianReviewMatch = pathname.match(/^\/api\/guardians\/([^/]+)\/(id-document|verification)$/);
+  if (guardianReviewMatch && (request.method === "GET" || request.method === "PATCH")) {
+    const session = sessionHasRole(request, "admin", "bhw");
+    if (!session) {
+      sendJson(response, 403, { message: "Staff access is required to review guardian accounts." });
+      return true;
+    }
+    const email = decodeURIComponent(guardianReviewMatch[1]).trim().toLowerCase();
+    const action = guardianReviewMatch[2];
+    let guardian;
+    if (usingMemoryStore) {
+      guardian = memoryStore.users.find((user) => user.role === "user" && String(user.email).toLowerCase() === email);
+    } else {
+      const [rows] = await pool.query("SELECT id, email, resident_address, verification_status, id_document_name, id_document_type, id_document_data FROM users WHERE email = ? AND role = 'user' LIMIT 1", [email]);
+      guardian = rows[0];
+    }
+    if (!guardian) {
+      sendJson(response, 404, { message: "Guardian account not found." });
+      return true;
+    }
+    if (session.role === "bhw") {
+      let assignedArea = "";
+      if (usingMemoryStore) {
+        assignedArea = memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")?.assignedArea || "";
+      } else {
+        const [staffRows] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
+        assignedArea = staffRows[0]?.assigned_area || "";
+      }
+      const linkedChildInArea = usingMemoryStore
+        ? memoryStore.children.some((child) => String(child.createdByEmail || "").toLowerCase() === email && child.assignedArea === assignedArea)
+        : (await pool.query("SELECT id FROM children WHERE LOWER(created_by_email) = ? AND assigned_area = ? LIMIT 1", [email, assignedArea]))[0].length > 0;
+      if (!linkedChildInArea && (!String(guardian.residentAddress ?? guardian.resident_address ?? "").trim() || getAreaForAddress(guardian.residentAddress ?? guardian.resident_address) !== assignedArea)) {
+        sendJson(response, 403, { message: "This guardian is outside your assigned area." });
+        return true;
+      }
+    }
+    if (action === "id-document" && request.method === "GET") {
+      const data = guardian.id_document_data ?? guardian.idDocumentData;
+      const type = guardian.id_document_type ?? guardian.idDocumentType;
+      if (!data || !type) {
+        sendJson(response, 404, { message: "No ID document was submitted for this account." });
+        return true;
+      }
+      sendJson(response, 200, { name: guardian.id_document_name ?? guardian.idDocumentName ?? "Guardian ID", type, data });
+      return true;
+    }
+    if (action === "verification" && request.method === "PATCH") {
+      const { status } = await readRequestBody(request);
+      if (!['approved', 'rejected'].includes(status)) {
+        sendJson(response, 400, { message: "Verification status must be approved or rejected." });
+        return true;
+      }
+      if (!(guardian.id_document_data ?? guardian.idDocumentData)) {
+        sendJson(response, 400, { message: "This guardian has no submitted ID document to review." });
+        return true;
+      }
+      if (usingMemoryStore) {
+        guardian.verificationStatus = status;
+      } else {
+        await pool.query("UPDATE users SET verification_status = ? WHERE email = ? AND role = 'user'", [status, email]);
+      }
+      sendJson(response, 200, { email, verificationStatus: status });
+      return true;
+    }
   }
 
   if (request.method === "GET" && pathname === "/api/public-summary") {
@@ -572,20 +666,18 @@ async function handleApi(request, response, pathname) {
       return true;
     }
     const emailKey = decodeURIComponent(bhwMatch[1]).trim().toLowerCase();
-    if (!emailKey) {
-      sendJson(response, 400, { message: "BHW email is required." });
-      return true;
-    }
-
     if (usingMemoryStore) {
-      const existingCount = memoryStore.users.length;
+      const previousCount = memoryStore.users.length;
       memoryStore.users = memoryStore.users.filter((user) => !(user.email === emailKey && user.role === "bhw"));
-      sendJson(response, existingCount === memoryStore.users.length ? 404 : 200, existingCount === memoryStore.users.length ? { message: "BHW account not found." } : { success: true });
+      if (memoryStore.users.length === previousCount) {
+        sendJson(response, 404, { message: "BHW account not found." });
+        return true;
+      }
+      sendJson(response, 200, { success: true });
       return true;
     }
-
     const [result] = await pool.query("DELETE FROM users WHERE email = ? AND role = 'bhw'", [emailKey]);
-    sendJson(response, result.affectedRows === 0 ? 404 : 200, result.affectedRows === 0 ? { message: "BHW account not found." } : { success: true });
+    sendJson(response, result.affectedRows ? 200 : 404, result.affectedRows ? { success: true } : { message: "BHW account not found." });
     return true;
   }
 
@@ -625,6 +717,10 @@ async function handleApi(request, response, pathname) {
     const { email, password } = await readRequestBody(request);
     if (usingMemoryStore) {
       const user = findMemoryUser(email, password, "user");
+      if (user?.verificationStatus === "rejected") {
+        sendJson(response, 403, { success: false, message: "This guardian account was rejected and cannot log in. Contact an Admin or BHW for help." });
+        return true;
+      }
       sendJson(response, user ? 200 : 401, user ? { success: true, user: toPublicUser(user), sessionToken: createSessionToken(user.email, "user") } : { success: false, message: "Invalid email or password." });
       return true;
     }
@@ -633,6 +729,10 @@ async function handleApi(request, response, pathname) {
       String(email || "").trim().toLowerCase(),
       hashPassword(String(password || "")),
     ]);
+    if (rows[0]?.verification_status === "rejected") {
+      sendJson(response, 403, { success: false, message: "This guardian account was rejected and cannot log in. Contact an Admin or BHW for help." });
+      return true;
+    }
     sendJson(response, rows.length ? 200 : 401, rows.length ? { success: true, user: toPublicUser(rows[0]), sessionToken: createSessionToken(rows[0].email, "user") } : { success: false, message: "Invalid email or password." });
     return true;
   }
@@ -730,6 +830,30 @@ async function handleApi(request, response, pathname) {
       }
       throw error;
     }
+    return true;
+  }
+
+  if (request.method === "GET" && pathname === "/api/auth/session") {
+    const session = sessionHasRole(request, "user");
+    if (!session) {
+      sendJson(response, 403, { success: false, message: "A Guardian session is required." });
+      return true;
+    }
+    if (usingMemoryStore) {
+      const user = memoryStore.users.find((entry) => entry.role === "user" && entry.email === session.email);
+      if (!user) {
+        sendJson(response, 404, { success: false, message: "Guardian account not found." });
+        return true;
+      }
+      sendJson(response, 200, { success: true, user: toPublicUser(user) });
+      return true;
+    }
+    const [rows] = await pool.query("SELECT name, email, designation, assigned_area, resident_address, contact_number, residency_confirmed, verification_status FROM users WHERE email = ? AND role = 'user' LIMIT 1", [session.email]);
+    if (!rows.length) {
+      sendJson(response, 404, { success: false, message: "Guardian account not found." });
+      return true;
+    }
+    sendJson(response, 200, { success: true, user: toPublicUser(rows[0]) });
     return true;
   }
 
@@ -846,47 +970,6 @@ async function handleApi(request, response, pathname) {
     return true;
   }
 
-  if (request.method === "DELETE" && pathname === "/api/auth/profile") {
-    const session = readSession(request);
-    const { email, currentPassword, role } = await readRequestBody(request);
-    const normalizedEmail = String(email || "").trim().toLowerCase();
-    if (!session || normalizedEmail !== session.email || role !== session.role || role === "admin") {
-      sendJson(response, 403, { success: false, message: "You can only delete your own non-admin profile." });
-      return true;
-    }
-    const normalizedRole = String(role || "").trim().toLowerCase();
-
-    if (!normalizedEmail || !currentPassword || !isNonAdminRole(normalizedRole)) {
-      sendJson(response, 400, { success: false, message: "Email, current password, and a non-admin account type are required." });
-      return true;
-    }
-
-    if (usingMemoryStore) {
-      const user = findMemoryUser(normalizedEmail, currentPassword, normalizedRole);
-      if (!user) {
-        sendJson(response, 401, { success: false, message: "Current email or password is incorrect." });
-        return true;
-      }
-
-      memoryStore.users = memoryStore.users.filter((item) => !(item.email === normalizedEmail && item.role === normalizedRole));
-      sendJson(response, 200, { success: true, message: "Profile deleted successfully." });
-      return true;
-    }
-
-    const [result] = await pool.query(
-      "DELETE FROM users WHERE email = ? AND password_hash = ? AND role = ?",
-      [normalizedEmail, hashPassword(String(currentPassword)), normalizedRole],
-    );
-
-    if (result.affectedRows === 0) {
-      sendJson(response, 401, { success: false, message: "Current email or password is incorrect." });
-      return true;
-    }
-
-    sendJson(response, 200, { success: true, message: "Profile deleted successfully." });
-    return true;
-  }
-
   if (request.method === "POST" && pathname === "/api/auth/reset-password") {
     const { email, currentPassword, newPassword, role } = await readRequestBody(request);
     const normalizedEmail = String(email || "").trim().toLowerCase();
@@ -935,22 +1018,38 @@ async function handleApi(request, response, pathname) {
       sendJson(response, 400, { message: "A child profile is required." });
       return true;
     }
-    if (session.role === "user") child.createdByEmail = session.email;
-    if (session.role === "bhw") {
-      const staff = usingMemoryStore
-        ? memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")
-        : (await pool.query("SELECT name, email, assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]))[0][0];
-      child.assignedArea = staff?.assignedArea || staff?.assigned_area || "";
-      child.assignedBhwName = staff?.name || "";
-      child.assignedBhwEmail = staff?.email || session.email;
+    if (session.role === "user") {
+      let guardianRecord;
+      if (usingMemoryStore) guardianRecord = memoryStore.users.find((user) => user.email === session.email && user.role === "user");
+      else guardianRecord = (await pool.query("SELECT name, email, resident_address FROM users WHERE email = ? AND role = 'user' LIMIT 1", [session.email]))[0][0];
+      const guardian = guardianRecord ? toPublicUser(guardianRecord) : null;
+      if (!guardian?.email || !guardian.name || !guardian.residentAddress) {
+        sendJson(response, 400, { message: "A registered guardian account with a home address is required to register a child." });
+        return true;
+      }
+      child.createdByEmail = guardian.email;
+      child.parentName = guardian.name;
+      child.motherName = guardian.name;
+      child.address = guardian.residentAddress;
+      child.guardianType = undefined;
+      child.guardianAddress = undefined;
+      child.assignedArea = getAreaForAddress(guardian.residentAddress);
+    } else {
+      if (!guardianTypes.has(child.guardianType) || !child.motherName || !child.guardianAddress?.purok || !child.guardianAddress?.barangay || !child.guardianAddress?.cityMunicipality || !child.guardianAddress?.province) {
+        sendJson(response, 400, { message: "Guardian type, guardian name, and complete guardian address are required." });
+        return true;
+      }
+      if (session.role === "bhw") {
+        const staff = usingMemoryStore
+          ? memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")
+          : (await pool.query("SELECT name, email, assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]))[0][0];
+        child.assignedArea = staff?.assignedArea || staff?.assigned_area || "";
+        child.assignedBhwName = staff?.name || "";
+        child.assignedBhwEmail = staff?.email || session.email;
+      }
     }
     if (!child?.id || !child?.firstName || !child?.lastName || !child?.birthDate || !child?.gender || !isPositiveNumber(child.weight) || !isPositiveNumber(child.height)) {
       sendJson(response, 400, { message: "Child name, birthdate, gender, weight, and height are required." });
-      return true;
-    }
-
-    if (!guardianTypes.has(child.guardianType) || !child.motherName || !child.guardianAddress?.purok || !child.guardianAddress?.barangay || !child.guardianAddress?.cityMunicipality || !child.guardianAddress?.province) {
-      sendJson(response, 400, { message: "Guardian type, guardian name, and complete guardian address are required." });
       return true;
     }
 
@@ -1181,9 +1280,9 @@ async function handleApi(request, response, pathname) {
   }
 
   if (request.method === "POST" && pathname === "/api/meals") {
-    const session = sessionHasRole(request, "bhw");
+    const session = sessionHasRole(request, "user", "bhw");
     if (!session) {
-      sendJson(response, 403, { message: "Only BHW users can add feeding-program meal records." });
+      sendJson(response, 403, { message: "Guardian or BHW access is required to add a meal record." });
       return true;
     }
     const { meal } = await readRequestBody(request);
@@ -1192,10 +1291,13 @@ async function handleApi(request, response, pathname) {
       return true;
     }
     if (usingMemoryStore) {
-      const staff = memoryStore.users.find((user) => user.email === session.email && user.role === "bhw");
-      const assignedChild = memoryStore.children.find((child) => child.id === meal.childId && child.assignedArea === staff?.assignedArea);
-      if (!assignedChild) {
-        sendJson(response, 403, { message: "This child is outside your assigned area." });
+      const accessibleChild = memoryStore.children.find((child) => child.id === meal.childId && (
+        session.role === "user"
+          ? child.createdByEmail?.toLowerCase() === session.email
+          : child.assignedArea === memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")?.assignedArea
+      ));
+      if (!accessibleChild) {
+        sendJson(response, 403, { message: session.role === "user" ? "You can only add meals for a child linked to your guardian account." : "This child is outside your assigned area." });
         return true;
       }
       memoryStore.mealEntries.unshift(meal);
@@ -1203,10 +1305,14 @@ async function handleApi(request, response, pathname) {
       return true;
     }
 
-    const [[staff]] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
-    const [[child]] = await pool.query("SELECT id FROM children WHERE id = ? AND assigned_area = ? LIMIT 1", [meal.childId, staff?.assigned_area || ""]);
+    const [[child]] = session.role === "user"
+      ? await pool.query("SELECT id FROM children WHERE id = ? AND created_by_email = ? LIMIT 1", [meal.childId, session.email])
+      : await (async () => {
+          const [[staff]] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
+          return pool.query("SELECT id FROM children WHERE id = ? AND assigned_area = ? LIMIT 1", [meal.childId, staff?.assigned_area || ""]);
+        })();
     if (!child) {
-      sendJson(response, 403, { message: "This child is outside your assigned area." });
+      sendJson(response, 403, { message: session.role === "user" ? "You can only add meals for a child linked to your guardian account." : "This child is outside your assigned area." });
       return true;
     }
 

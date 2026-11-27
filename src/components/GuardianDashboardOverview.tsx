@@ -2,10 +2,8 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  Bell,
   Baby,
   CalendarDays,
-  ChevronDown,
   ChevronRight,
   Heart,
   Plus,
@@ -25,14 +23,10 @@ type Props = {
   children: Child[];
   mealEntries: MealEntry[];
   growthData: Record<string, GrowthRecord[]>;
-  onOpenDialog: (dialog: DashboardDialog) => void;
+  onOpenDialog: (dialog: DashboardDialog, childId?: string) => void;
 };
 
 const metricLabels: Record<GrowthMetric, string> = { height: "Height", weight: "Weight", bmi: "BMI" };
-
-function initials(name: string) {
-  return name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "CH";
-}
 
 function formatMealDate(date: string) {
   const parsed = new Date(`${date}T12:00:00`);
@@ -63,7 +57,6 @@ function chartPath(values: number[], min: number, max: number, width = 380, heig
 export default function GuardianDashboardOverview({ currentUser, children, mealEntries, growthData, onOpenDialog }: Props) {
   const navigate = useNavigate();
   const [metric, setMetric] = useState<GrowthMetric>("height");
-  const [showNotifications, setShowNotifications] = useState(false);
 
   const childIds = useMemo(() => new Set(children.map((child) => child.id)), [children]);
   const visibleMeals = useMemo(() => mealEntries.filter((meal) => childIds.has(meal.childId)), [childIds, mealEntries]);
@@ -84,22 +77,6 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
 
   return (
     <div className="min-h-screen bg-[#f4f8ff] text-[#142650]">
-      <div className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-4 border-b border-[#dfe9f8] bg-white/90 px-4 py-3 backdrop-blur sm:px-7">
-        <div className="flex-1" />
-        <div className="flex shrink-0 items-center gap-3 sm:gap-5">
-          <button type="button" aria-label="Notifications" onClick={() => setShowNotifications((value) => !value)} className="relative rounded-full p-2 text-[#7f91b1] hover:bg-[#eef5ff]">
-            <Bell className="h-5 w-5" />
-            <span className="absolute right-1.5 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#ed4f61]" />
-          </button>
-          {showNotifications && <div className="absolute right-20 top-14 z-30 w-64 rounded-2xl border border-[#dfe9f7] bg-white p-4 text-sm shadow-xl"><p className="font-bold">Notifications</p><p className="mt-2 text-xs leading-5 text-[#7990b5]">{currentUser?.verificationStatus === "pending" ? "Your ID verification is still pending review." : "You are all caught up."}</p></div>}
-          <button type="button" onClick={() => navigate("/user/profile")} className="hidden items-center gap-2 rounded-full p-1 text-left hover:bg-[#eef5ff] sm:flex">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f5bb9d] to-[#8a5b4e] text-xs font-bold text-white">{initials(currentUser?.name ?? "User")}</div>
-            <span className="max-w-28 truncate text-sm font-semibold">{currentUser?.name ?? "User"}</span>
-            <ChevronDown className="h-4 w-4 text-[#7f91b1]" />
-          </button>
-        </div>
-      </div>
-
       <div className="space-y-5 p-4 sm:p-6 lg:p-8">
         {currentUser?.verificationStatus === "pending" ? (
           <div className="flex items-start gap-3 rounded-2xl border border-[#f5df92] bg-[#fffbea] px-4 py-3 text-sm text-[#536887] shadow-sm">
@@ -139,23 +116,41 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             { label: "Total Children", value: children.length, note: "Active profiles", icon: Baby, tone: "bg-[#edf5ff] text-[#347be7]", action: () => children[0] ? navigate(`/user/children/${children[0].id}`) : onOpenDialog("child") },
-            { label: "Meals Logged", value: mealsThisWeek, note: "This week", icon: Salad, tone: "bg-[#effbf5] text-[#2da473]", action: () => navigate("/user/meals") },
-            { label: "Growth Updates", value: growthThisMonth, note: "This month", icon: TrendingUp, tone: "bg-[#f4efff] text-[#8663de]", action: () => navigate("/user/growth") },
+            { label: "Meals Logged", value: mealsThisWeek, note: "This week", icon: Salad, tone: "bg-[#effbf5] text-[#2da473]" },
+            { label: "Growth Updates", value: growthThisMonth, note: "This month", icon: TrendingUp, tone: "bg-[#f4efff] text-[#8663de]" },
             { label: "Health Status", value: healthStatus, note: children.length ? "Based on latest records" : "Add a child to begin", icon: Heart, tone: "bg-[#fff5e9] text-[#dd751d]", action: () => onOpenDialog(children.length ? "growth" : "child") },
-          ].map((stat) => (
-            <button key={stat.label} type="button" onClick={stat.action} className="flex items-center gap-4 rounded-[20px] border border-[#e1eaf8] bg-white p-5 text-left shadow-[0_8px_24px_rgba(68,116,177,0.06)] transition hover:-translate-y-0.5 hover:shadow-md">
+          ].map((stat) => {
+            const content = <>
               <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${stat.tone}`}><stat.icon className="h-6 w-6" /></div>
               <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-[#7890b6]">{stat.label}</p><p className={`mt-1 font-bold leading-tight ${stat.label === "Health Status" ? "text-lg sm:text-xl" : "text-2xl"}`}>{stat.value}</p><p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#7990b5]">{stat.note}</p></div>
-              <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#8aa4cb]" />
-            </button>
-          ))}
+              {stat.action && <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#8aa4cb]" />}
+            </>;
+            const className = "flex items-center gap-4 rounded-[20px] border border-[#e1eaf8] bg-white p-5 text-left shadow-[0_8px_24px_rgba(68,116,177,0.06)]";
+
+            return stat.action ? (
+              <button key={stat.label} type="button" onClick={stat.action} className={`${className} transition hover:-translate-y-0.5 hover:shadow-md`}>
+                {content}
+              </button>
+            ) : (
+              <div key={stat.label} className={className}>{content}</div>
+            );
+          })}
         </section>
 
         <section className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr_1.25fr]">
           <div className="rounded-[22px] border border-[#e1eaf8] bg-white p-5 shadow-[0_8px_24px_rgba(68,116,177,0.06)]">
             <div className="flex items-center justify-between"><div><h2 className="text-lg font-bold">Child Profiles</h2><p className="mt-1 text-xs text-[#7990b5]">{children.length} active profile{children.length === 1 ? "" : "s"}</p></div><button type="button" aria-label="Open child profile" onClick={() => children[0] && navigate(`/user/children/${children[0].id}`)} className="rounded-full p-1 text-[#4e8bf1] hover:bg-[#eef5ff]"><ArrowRight className="h-5 w-5" /></button></div>
             <div className="mt-4 space-y-3">
-              {children.slice(0, 3).map((child) => <button type="button" key={child.id} onClick={() => navigate(`/user/children/${child.id}`)} className="flex w-full items-center gap-3 rounded-2xl border border-[#e5edf8] p-3 text-left hover:bg-[#f7faff]"><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{child.name}</p><p className="mt-1 text-xs text-[#7990b5]">{child.gender} · {child.ageDisplay}</p></div><span className="rounded-full bg-[#edf5ff] px-2 py-1 text-[11px] font-semibold text-[#4e86d4]">{child.age} yrs</span><ChevronRight className="h-4 w-4 text-[#89a2c7]" /></button>)}
+              {children.map((child) => <div key={child.id} className="rounded-2xl border border-[#e5edf8] p-3">
+                <button type="button" onClick={() => navigate(`/user/children/${child.id}`)} className="flex w-full items-center gap-3 text-left hover:text-[#347be7]">
+                  <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{child.name}</p><p className="mt-1 text-xs text-[#7990b5]">{child.gender} · {child.ageDisplay}</p></div>
+                  <span className="rounded-full bg-[#edf5ff] px-2 py-1 text-[11px] font-semibold text-[#4e86d4]">{child.age} yrs</span><ChevronRight className="h-4 w-4 text-[#89a2c7]" />
+                </button>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => onOpenDialog("meal", child.id)} className="rounded-lg bg-[#effbf5] px-2 py-2 text-xs font-semibold text-[#24845c] hover:bg-[#e1f7eb]">Update Meal</button>
+                  <button type="button" onClick={() => onOpenDialog("growth", child.id)} className="rounded-lg bg-[#f5f0ff] px-2 py-2 text-xs font-semibold text-[#7654c5] hover:bg-[#eee6ff]">Update Growth</button>
+                </div>
+              </div>)}
               {children.length === 0 && <div className="rounded-2xl bg-[#f3f8ff] p-5 text-center"><Baby className="mx-auto h-8 w-8 text-[#8badde]" /><p className="mt-2 text-sm font-semibold">No children yet</p><p className="mt-1 text-xs leading-5 text-[#7990b5]">Add a child to start tracking their nutrition and growth.</p></div>}
               <button type="button" onClick={() => onOpenDialog("child")} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#eaf4ff] py-3 text-sm font-semibold text-[#347be7] hover:bg-[#dceeff]"><Plus className="h-4 w-4" /> Add Child</button>
             </div>
@@ -167,7 +162,7 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
               {recentMeals.map((meal, index) => <div key={meal.id} className="flex items-center gap-3 py-3 first:pt-0"><div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${["bg-[#fff0d7] text-[#ed9b21]", "bg-[#e4f8ee] text-[#2fa16e]", "bg-[#fde8ef] text-[#d96591]", "bg-[#e8efff] text-[#557fe5]"][index]}`}><Utensils className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{meal.mealType}</p><p className="truncate text-xs text-[#7990b5]">{meal.foods.join(", ")}</p></div><div className="text-right"><p className="text-[11px] text-[#7990b5]">{formatMealDate(meal.date)}</p><span className="mt-1 inline-block rounded-full bg-[#e6f8ed] px-2 py-0.5 text-[10px] font-bold text-[#2a9a63]">Recorded</span></div></div>)}
               {recentMeals.length === 0 && <div className="py-8 text-center text-sm text-[#7990b5]">No meals recorded yet.</div>}
             </div>
-            <p className="mt-3 rounded-2xl bg-[#f3f8ff] px-3 py-2.5 text-center text-xs font-medium text-[#6e86ad]">Meal records are entered by BHW staff.</p>
+            <p className="mt-3 rounded-2xl bg-[#f3f8ff] px-3 py-2.5 text-center text-xs font-medium text-[#6e86ad]">Meal entries can be added by guardians and BHW staff.</p>
           </div>
 
           <div className="rounded-[22px] border border-[#e1eaf8] bg-white p-5 shadow-[0_8px_24px_rgba(68,116,177,0.06)]">

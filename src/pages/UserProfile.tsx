@@ -1,28 +1,23 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { CheckCircle2, KeyRound, Mail, MapPin, Phone, Trash2, UserRound } from "lucide-react";
+import { CheckCircle2, KeyRound, Mail, MapPin, Phone, UserRound, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { useNutriData } from "@/hooks/useNutriData";
 import { useToast } from "@/hooks/use-toast";
 
 export default function UserProfile() {
-  const { currentUser, updateUserProfile, resetPassword, deleteAccount } = useAuth();
+  const { currentUser, updateUserProfile, resetPassword } = useAuth();
+  const { children } = useNutriData();
   const { toast } = useToast();
-  const navigate = useNavigate();
+  const myChildren = children.filter((child) => child.createdByEmail === currentUser?.email);
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || "",
     residentAddress: currentUser?.residentAddress || "",
     contactNumber: currentUser?.contactNumber || "",
   });
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
-  const [deletePassword, setDeletePassword] = useState("");
-  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     setProfileForm({
@@ -52,66 +47,25 @@ export default function UserProfile() {
 
   const handlePasswordSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
     if (!currentUser) return;
-
     if (passwordForm.newPassword.length < 8) {
-      toast({
-        title: "Password too short",
-        description: "Use at least 8 characters for your new password.",
-        variant: "destructive",
-      });
+      toast({ title: "Password too short", description: "Use at least 8 characters for your new password.", variant: "destructive" });
       return;
     }
-
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast({
-        title: "Passwords do not match",
-        description: "Re-enter the same new password in both fields.",
-        variant: "destructive",
-      });
+      toast({ title: "Passwords do not match", description: "Re-enter the same new password in both fields.", variant: "destructive" });
       return;
     }
 
     setIsSavingPassword(true);
     const result = await resetPassword(currentUser.email, passwordForm.currentPassword, passwordForm.newPassword, "user");
-
     toast({
       title: result.success ? "Password updated" : "Password update failed",
       description: result.message,
       variant: result.success ? "default" : "destructive",
     });
-
-    if (result.success) {
-      setPasswordForm({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-    }
+    if (result.success) setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setIsSavingPassword(false);
-  };
-
-  const handleDeleteSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const confirmed = window.confirm("Delete your guardian profile? This will remove your login account.");
-    if (!confirmed) return;
-
-    setIsDeleting(true);
-    const result = await deleteAccount(deletePassword, "user");
-
-    toast({
-      title: result.success ? "Profile deleted" : "Delete failed",
-      description: result.message,
-      variant: result.success ? "default" : "destructive",
-    });
-
-    setIsDeleting(false);
-
-    if (result.success) {
-      navigate("/");
-    }
   };
 
   return (
@@ -137,7 +91,7 @@ export default function UserProfile() {
         </section>
 
         <section className="mt-5 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
-          <form onSubmit={handleProfileSubmit} className="section-enter stagger-1 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+          <form onSubmit={handleProfileSubmit} className="guardian-form section-enter stagger-1 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Personal Information</h2>
@@ -198,7 +152,7 @@ export default function UserProfile() {
             </Button>
           </form>
 
-          <form onSubmit={handlePasswordSubmit} className="section-enter stagger-2 h-fit rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+          <form onSubmit={handlePasswordSubmit} className="guardian-form section-enter stagger-2 h-fit rounded-xl border border-border/70 bg-card p-5 shadow-sm">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Password</h2>
@@ -206,72 +160,39 @@ export default function UserProfile() {
               </div>
               <KeyRound className="h-5 w-5 text-muted-foreground" />
             </div>
-
             <div className="mt-5 grid gap-4">
-              <label className="text-sm text-foreground">
-                Current Password
-                <input
-                  required
-                  type="password"
-                  value={passwordForm.currentPassword}
-                  onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
-              </label>
-              <label className="text-sm text-foreground">
-                New Password
-                <input
-                  required
-                  type="password"
-                  value={passwordForm.newPassword}
-                  onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
-              </label>
-              <label className="text-sm text-foreground">
-                Confirm New Password
-                <input
-                  required
-                  type="password"
-                  value={passwordForm.confirmPassword}
-                  onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
-              </label>
+              <label className="text-sm text-foreground">Current Password<input required type="password" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+              <label className="text-sm text-foreground">New Password<input required type="password" value={passwordForm.newPassword} onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+              <label className="text-sm text-foreground">Confirm New Password<input required type="password" value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
             </div>
-
-            <Button type="submit" variant="secondary" className="mt-5" disabled={isSavingPassword}>
-              {isSavingPassword ? "Updating..." : "Update Password"}
-            </Button>
+            <Button type="submit" variant="secondary" className="mt-5" disabled={isSavingPassword}>{isSavingPassword ? "Updating..." : "Update Password"}</Button>
           </form>
+
         </section>
 
-        <form onSubmit={handleDeleteSubmit} className="section-enter stagger-3 mt-5 rounded-xl border border-destructive/30 bg-card p-5 shadow-sm">
+        <section className="mt-5 rounded-xl border border-border/70 bg-card p-5 shadow-sm" aria-labelledby="guardian-bhw-heading">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="font-semibold text-destructive">Delete Guardian Profile</h2>
-              <p className="mt-1 text-sm text-muted-foreground">Enter your current password before deleting your guardian login account.</p>
+              <h2 id="guardian-bhw-heading" className="font-semibold text-foreground">Assigned BHW</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Health worker assignments for children linked to your guardian account.</p>
             </div>
-            <Trash2 className="h-5 w-5 text-destructive" />
+            <UsersRound className="h-5 w-5 text-muted-foreground" />
           </div>
+          {myChildren.length > 0 ? (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              {myChildren.map((child) => (
+                <div key={child.id} className="rounded-lg bg-muted/60 p-4">
+                  <dt className="text-xs font-medium text-muted-foreground">{child.name}</dt>
+                  <dd className="mt-1 font-semibold text-foreground">{child.assignedBhwName || "Not assigned"}</dd>
+                  <p className="mt-1 text-xs text-muted-foreground">{child.assignedArea || "Area not assigned"}</p>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-4 rounded-lg bg-muted/60 p-4 text-sm text-muted-foreground">BHW assignments will appear here after a child is linked to your account.</p>
+          )}
+        </section>
 
-          <div className="mt-5 max-w-md">
-            <label className="text-sm text-foreground">
-              Current Password
-              <input
-                required
-                type="password"
-                value={deletePassword}
-                onChange={(event) => setDeletePassword(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-              />
-            </label>
-          </div>
-
-          <Button type="submit" variant="destructive" className="mt-5" disabled={isDeleting}>
-            {isDeleting ? "Deleting..." : "Delete Profile"}
-          </Button>
-        </form>
       </main>
     </div>
   );

@@ -112,10 +112,6 @@ export default function UserChildProfile() {
                 <dt className="text-muted-foreground">Assigned Area</dt>
                 <dd className="text-right font-medium text-foreground">{child.assignedArea || "Not assigned"}</dd>
               </div>
-              <div className="flex justify-between gap-4 rounded-lg bg-muted/60 p-3">
-                <dt className="text-muted-foreground">Assigned BHW</dt>
-                <dd className="text-right font-medium text-foreground">{child.assignedBhwName || "Not assigned"}</dd>
-              </div>
             </dl>
           </div>
 

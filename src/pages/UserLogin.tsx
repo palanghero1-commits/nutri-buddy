@@ -45,9 +45,11 @@ export default function UserLogin() {
 
     setIsLoading(true);
     setTimeout(async () => {
-      const success = selectedLogin === "bhw" ? await loginBhw(email, password) : await loginUser(email, password);
+      const result = selectedLogin === "bhw"
+        ? { success: await loginBhw(email, password), message: undefined }
+        : await loginUser(email, password);
 
-      if (success) {
+      if (result.success) {
         toast({
           title: "Welcome back",
           description: selectedLogin === "bhw" ? "Your BHW portal is ready." : "Your Nutri-Track account is ready.",
@@ -56,7 +58,7 @@ export default function UserLogin() {
       } else {
         toast({
           title: "Login failed",
-          description: "We couldn't match that email and password.",
+          description: result.message || "We couldn't match that email and password.",
           variant: "destructive",
         });
       }
@@ -228,7 +230,7 @@ export default function UserLogin() {
               <h1 className="text-2xl font-bold text-foreground mt-4">{activeContent?.title}</h1>
               <p className="text-muted-foreground mt-1 text-sm">{activeContent?.formDescription}</p>
 
-              <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+              <form onSubmit={handleSubmit} className="auth-form mt-8 space-y-5">
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-1.5">Email</label>
                   <input
@@ -303,7 +305,7 @@ export default function UserLogin() {
             <DialogDescription>Enter your current password before choosing a new one.</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleResetPassword} className="space-y-4">
+          <form onSubmit={handleResetPassword} className="auth-form space-y-4">
             <div className="space-y-2">
               <Label htmlFor={activeContent?.resetEmailId ?? "user-reset-email"}>Email</Label>
               <Input

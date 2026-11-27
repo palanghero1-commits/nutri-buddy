@@ -71,6 +71,12 @@
       linear-gradient(180deg, hsl(var(--background)), hsl(var(--secondary)));
   }
 
+  form:not(.auth-form) input:where(:not([type="password"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"])),
+  form:not(.auth-form) textarea,
+  form:not(.auth-form) select {
+    text-transform: uppercase;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     @apply tracking-tight;
     text-wrap: balance;

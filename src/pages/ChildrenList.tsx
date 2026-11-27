@@ -1,4 +1,4 @@
-import { Edit, Plus, Search, Scale, Ruler, Activity, History } from "lucide-react";
+import { ChevronDown, Edit, Plus, Search, Scale, Ruler, Activity, History } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -283,18 +283,36 @@ export default function ChildrenList() {
               </span>
             </div>
 
-            <div className="mt-3 border-t border-border pt-3">
-              <p className="text-xs font-semibold text-foreground">Guardian Information</p>
-              <div className="mt-2 grid gap-1 text-xs text-muted-foreground">
-                <p className="break-words">Mother: {child.motherName || child.parentName}</p>
-                <p className="break-words">Father: {child.fatherName || "Not recorded"}</p>
-                <p className="break-words">Guardian: {child.parentName}</p>
-                <p className="break-words">Type of Guardian: {child.guardianType || "Not recorded"}</p>
-                <p className="break-words">Address: {child.address || "Not recorded"}</p>
-                <p className="break-words">Assigned Area: {child.assignedArea || "Not assigned"}</p>
-                <p className="break-words">Assigned BHW: {child.assignedBhwName || "Not assigned"}</p>
+            {staffRole === "bhw" ? (
+              <details className="mt-3 border-t border-border pt-3 group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+                  <span>Guardian Information</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                  <p className="break-words"><span className="font-medium text-foreground">Guardian:</span> {child.parentName || "Not recorded"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Guardian type:</span> {child.guardianType || "Not recorded"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Mother:</span> {child.motherName || child.parentName || "Not recorded"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Father:</span> {child.fatherName || "Not recorded"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Address:</span> {child.address || "Not recorded"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Assigned area:</span> {child.assignedArea || "Not assigned"}</p>
+                  <p className="break-words"><span className="font-medium text-foreground">Assigned BHW:</span> {child.assignedBhwName || "Not assigned"}</p>
+                </div>
+              </details>
+            ) : (
+              <div className="mt-3 border-t border-border pt-3">
+                <p className="text-xs font-semibold text-foreground">Guardian Information</p>
+                <div className="mt-2 grid gap-1 text-xs text-muted-foreground">
+                  <p className="break-words">Mother: {child.motherName || child.parentName}</p>
+                  <p className="break-words">Father: {child.fatherName || "Not recorded"}</p>
+                  <p className="break-words">Guardian: {child.parentName}</p>
+                  <p className="break-words">Type of Guardian: {child.guardianType || "Not recorded"}</p>
+                  <p className="break-words">Address: {child.address || "Not recorded"}</p>
+                  <p className="break-words">Assigned Area: {child.assignedArea || "Not assigned"}</p>
+                  <p className="break-words">Assigned BHW: {child.assignedBhwName || "Not assigned"}</p>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         ))}
       </div>

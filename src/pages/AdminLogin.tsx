@@ -83,7 +83,7 @@ export default function AdminLogin() {
           <h1 className="text-2xl font-bold text-foreground mt-4">Admin Login</h1>
           <p className="text-muted-foreground mt-1 text-sm">Enter your credentials to access the admin dashboard.</p>
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          <form onSubmit={handleSubmit} className="auth-form mt-8 space-y-5">
             <div>
               <label className="block text-sm font-medium text-foreground mb-1.5">Email</label>
               <input

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, ReactNode } from "react";
 import { apiRequest } from "@/lib/api";
 
 interface UserSession {
@@ -19,9 +19,10 @@ interface AuthContextType {
   staffRole: StaffRole | null;
   staffUser: UserSession | null;
   currentUser: UserSession | null;
+  refreshCurrentUser: () => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
   loginBhw: (email: string, password: string) => Promise<boolean>;
-  loginUser: (email: string, password: string) => Promise<boolean>;
+  loginUser: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
   registerUser: (
     name: string,
     email: string,
@@ -31,7 +32,6 @@ interface AuthContextType {
   updateUserProfile: (profile: { name: string; residentAddress: string; contactNumber?: string }) => Promise<{ success: boolean; message: string }>;
   updateStaffProfile: (profile: { name: string; contactNumber?: string }) => Promise<{ success: boolean; message: string }>;
   resetPassword: (email: string, currentPassword: string, newPassword: string, role: "admin" | "bhw" | "user") => Promise<{ success: boolean; message: string }>;
-  deleteAccount: (currentPassword: string, role: "bhw" | "user") => Promise<{ success: boolean; message: string }>;
   logout: () => void;
 }
 
@@ -46,14 +46,14 @@ const AuthContext = createContext<AuthContextType>({
   staffRole: null,
   staffUser: null,
   currentUser: null,
+  refreshCurrentUser: async () => {},
   login: async () => false,
   loginBhw: async () => false,
-  loginUser: async () => false,
+  loginUser: async () => ({ success: false }),
   registerUser: async () => ({ success: false, message: "" }),
   updateUserProfile: async () => ({ success: false, message: "" }),
   updateStaffProfile: async () => ({ success: false, message: "" }),
   resetPassword: async () => ({ success: false, message: "" }),
-  deleteAccount: async () => ({ success: false, message: "" }),
   logout: () => {},
 });
 
@@ -102,6 +102,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [staffUser, setStaffUser] = useState<UserSession | null>(() => readStaffUserSession());
   const [currentUser, setCurrentUser] = useState<UserSession | null>(() => readUserSession());
   const isAdmin = staffRole === "admin";
+
+  const currentUserEmail = currentUser?.email;
+  const refreshCurrentUser = useCallback(async () => {
+    if (!currentUserEmail) return;
+    try {
+      const result = await apiRequest<AuthResponse>("/api/auth/session");
+      if (result.user) {
+        setCurrentUser(result.user);
+        sessionStorage.setItem(USER_SESSION_KEY, JSON.stringify(result.user));
+      }
+    } catch {
+      // Keep the current session view if a temporary refresh request fails.
+    }
+  }, [currentUserEmail]);
 
   const login = async (email: string, password: string) => {
     try {
@@ -152,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: JSON.stringify({ email, password }),
       });
 
-      if (!result.user) return false;
+      if (!result.user) return { success: false, message: result.message };
 
       setCurrentUser(result.user);
       storeAuthToken(result.sessionToken);
@@ -162,9 +176,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
       sessionStorage.removeItem(STAFF_ROLE_SESSION_KEY);
       sessionStorage.removeItem(STAFF_USER_SESSION_KEY);
-      return true;
-    } catch {
-      return false;
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : "Unable to sign in." };
     }
   };
 
@@ -291,32 +305,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const deleteAccount = async (currentPassword: string, role: "bhw" | "user") => {
-    const email = role === "bhw" ? staffUser?.email : currentUser?.email;
-    if (!email) {
-      return { success: false, message: "Sign in before deleting your profile." };
-    }
-
-    try {
-      const result = await apiRequest<AuthResponse>("/api/auth/profile", {
-        method: "DELETE",
-        body: JSON.stringify({ email, currentPassword, role }),
-      });
-
-      logout();
-
-      return {
-        success: true,
-        message: result.message || "Profile deleted successfully.",
-      };
-    } catch (error) {
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : "Profile deletion failed.",
-      };
-    }
-  };
-
   const logout = () => {
     setStaffRole(null);
     setStaffUser(null);
@@ -328,7 +316,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
   };
 
-  return <AuthContext.Provider value={{ isAdmin, staffRole, staffUser, currentUser, login, loginBhw, loginUser, registerUser, updateUserProfile, updateStaffProfile, resetPassword, deleteAccount, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ isAdmin, staffRole, staffUser, currentUser, refreshCurrentUser, login, loginBhw, loginUser, registerUser, updateUserProfile, updateStaffProfile, resetPassword, logout }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

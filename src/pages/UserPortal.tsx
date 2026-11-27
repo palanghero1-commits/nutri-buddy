@@ -21,52 +21,16 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useNutriData } from "@/hooks/useNutriData";
-import { formatChildAge, getBhwForAddress, type GuardianAddress, type GuardianType } from "@/lib/mockData";
+import { formatChildAge, getBhwForAddress } from "@/lib/mockData";
 import GuardianDashboardOverview from "@/components/GuardianDashboardOverview";
 
 const today = new Date().toISOString().slice(0, 10);
 const currentMonth = new Date().toISOString().slice(0, 7);
-const guardianTypes: GuardianType[] = ["Mother", "Father", "Aunt", "Uncle", "Grandmother", "Grandfather"];
-
-const createEmptyGuardianAddress = (): GuardianAddress => ({
-  purok: "",
-  hacienda: "",
-  street: "",
-  barangay: "Tinampa-an",
-  cityMunicipality: "Cadiz City",
-  province: "Negros Occidental",
-});
-
-function formatGuardianAddress(address: GuardianAddress) {
-  return [
-    address.purok,
-    address.hacienda ? `Hda. ${address.hacienda}` : "",
-    address.street,
-    address.barangay ? `Barangay ${address.barangay}` : "",
-    address.cityMunicipality,
-    address.province,
-  ].map((part) => part.trim()).filter(Boolean).join(", ");
-}
-
-function createAccountGuardianAddress(residentAddress?: string): GuardianAddress {
-  return {
-    purok: residentAddress?.trim() || "Same as guardian profile",
-    hacienda: "",
-    street: "",
-    barangay: "Tinampa-an",
-    cityMunicipality: "Cadiz City",
-    province: "Negros Occidental",
-  };
-}
-
 export default function UserPortal() {
   const { currentUser } = useAuth();
   const { children, mealEntries, growthData, addChild, addMealEntry, addGrowthRecord } = useNutriData();
   const [activeDialog, setActiveDialog] = useState<"child" | "meal" | "growth" | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [childStep, setChildStep] = useState<"child" | "guardian">("child");
-  const [differentGuardian, setDifferentGuardian] = useState(false);
-
   const [childForm, setChildForm] = useState({
     firstName: "",
     middleName: "",
@@ -75,10 +39,6 @@ export default function UserPortal() {
     gender: "Female",
     weight: "",
     height: "",
-    guardianType: "Mother" as GuardianType,
-    motherName: currentUser?.name || "",
-    fatherName: "",
-    guardianAddress: createEmptyGuardianAddress(),
     allergies: "",
   });
   const [mealForm, setMealForm] = useState({
@@ -99,16 +59,13 @@ export default function UserPortal() {
   });
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [isSavingChild, setIsSavingChild] = useState(false);
 
   const myChildren = useMemo(
     () => children.filter((child) => child.createdByEmail === currentUser?.email),
     [children, currentUser?.email],
   );
   const calculatedChildAge = formatChildAge(childForm.birthDate);
-  const guardianNameLabel = `${childForm.guardianType}'s Name`;
-  const guardianNamePlaceholder = `Enter ${childForm.guardianType.toLowerCase()}'s full name`;
-  const assignedBhw = getBhwForAddress(childForm.guardianAddress);
-  const canProceedToGuardian = Boolean(childForm.firstName.trim() && childForm.lastName.trim() && childForm.birthDate && childForm.weight && childForm.height);
 
   useEffect(() => {
     const requestedDialog = searchParams.get("dialog");
@@ -132,27 +89,15 @@ export default function UserPortal() {
 
   const handleAddChild = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setErrorMessage("");
+    setMessage("");
     if (!currentUser) {
       setErrorMessage("Please sign in before saving a child profile.");
       return;
     }
 
-    const accountGuardianAddress = createAccountGuardianAddress(currentUser.residentAddress);
-    const guardianAddress = differentGuardian ? {
-      ...childForm.guardianAddress,
-      purok: childForm.guardianAddress.purok.trim(),
-      hacienda: childForm.guardianAddress.hacienda.trim(),
-      street: childForm.guardianAddress.street.trim(),
-      barangay: childForm.guardianAddress.barangay.trim(),
-      cityMunicipality: childForm.guardianAddress.cityMunicipality.trim(),
-      province: childForm.guardianAddress.province.trim(),
-    } : accountGuardianAddress;
-    const formattedGuardianAddress = formatGuardianAddress(guardianAddress);
-    const lockedBhwAssignment = getBhwForAddress(guardianAddress);
-    const guardianName = differentGuardian ? childForm.motherName.trim() : currentUser.name;
-
-    if (differentGuardian && (!childForm.guardianType || !guardianName || !guardianAddress.purok || !guardianAddress.barangay || !guardianAddress.cityMunicipality || !guardianAddress.province)) {
-      setErrorMessage("Please complete the guardian type, guardian name, and required address details.");
+    if (!currentUser.residentAddress?.trim()) {
+      setErrorMessage("Please add your home address to your guardian profile before registering a child.");
       return;
     }
 
@@ -161,6 +106,7 @@ export default function UserPortal() {
       return;
     }
 
+    setIsSavingChild(true);
     try {
       await addChild({
         firstName: childForm.firstName,
@@ -170,13 +116,13 @@ export default function UserPortal() {
         gender: childForm.gender as "Male" | "Female",
         weight: Number(childForm.weight),
         height: Number(childForm.height),
-        parentName: guardianName,
-        guardianType: differentGuardian ? childForm.guardianType : "Mother",
-        motherName: guardianName,
-        fatherName: childForm.fatherName,
-        address: formattedGuardianAddress,
-        guardianAddress,
-        assignedArea: lockedBhwAssignment.area,
+        parentName: currentUser.name,
+        guardianType: undefined,
+        motherName: currentUser.name,
+        fatherName: "Not recorded",
+        address: currentUser.residentAddress,
+        guardianAddress: undefined,
+        assignedArea: getBhwForAddress(currentUser.residentAddress).area,
         allergies: childForm.allergies,
         createdByEmail: currentUser.email,
       });
@@ -189,19 +135,15 @@ export default function UserPortal() {
         gender: "Female",
         weight: "",
         height: "",
-        guardianType: "Mother",
-        motherName: currentUser.name,
-        fatherName: "",
-        guardianAddress: createEmptyGuardianAddress(),
         allergies: "",
       });
-      setChildStep("child");
-      setDifferentGuardian(false);
       setErrorMessage("");
       setMessage("Child profile saved. The admin dashboard now uses this record.");
       setActiveDialog(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Child profile could not be saved.");
+    } finally {
+      setIsSavingChild(false);
     }
   };
 
@@ -273,6 +215,14 @@ export default function UserPortal() {
     }
   };
 
+  const openDashboardDialog = (dialog: "child" | "meal" | "growth", childId?: string) => {
+    setErrorMessage("");
+    setMessage("");
+    if (childId && dialog === "meal") setMealForm((current) => ({ ...current, childId }));
+    if (childId && dialog === "growth") setGrowthForm((current) => ({ ...current, childId }));
+    setActiveDialog(dialog);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <GuardianDashboardOverview
@@ -280,7 +230,7 @@ export default function UserPortal() {
         children={myChildren}
         mealEntries={mealEntries}
         growthData={growthData}
-        onOpenDialog={setActiveDialog}
+        onOpenDialog={openDashboardDialog}
       />
       <div className="hidden">
       <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:py-9">
@@ -418,109 +368,20 @@ export default function UserPortal() {
       </main>
       </div>
 
-      <Dialog open={activeDialog === "child"} onOpenChange={(open) => { setActiveDialog(open ? "child" : null); if (open) { setChildStep("child"); setDifferentGuardian(false); } }}>
+      <Dialog open={activeDialog === "child"} onOpenChange={(open) => {
+        setActiveDialog(open ? "child" : null);
+        if (open) {
+          setErrorMessage("");
+          setMessage("");
+        }
+      }}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Add Child Profile</DialogTitle>
-            <DialogDescription>Step {childStep === "child" ? "1 of 2" : "2 of 2"} · {childStep === "child" ? "Enter the child information first." : "Add a different guardian only if needed."}</DialogDescription>
+            <DialogDescription>The registered guardian on your account will be linked automatically.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddChild} className="grid gap-4">
-            {childStep === "guardian" && (
-            <div className="grid gap-3">
-              <div className="flex items-start gap-3 rounded-xl border border-[#dce9f8] bg-[#f4f8ff] p-3">
-                <input id="different-guardian" type="checkbox" checked={differentGuardian} onChange={(event) => setDifferentGuardian(event.target.checked)} className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-ring" />
-                <label htmlFor="different-guardian" className="text-sm text-foreground"><span className="font-semibold">Guardian Information (Optional)</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">Check this box only if this child has a different guardian from your account.</span></label>
-              </div>
-              <h3 className="text-sm font-semibold text-foreground">Guardian Information</h3>
-              <div className={`grid gap-4 sm:grid-cols-2 ${differentGuardian ? "" : "hidden"}`}>
-                <label className="text-sm text-foreground">
-                  Type of Guardian
-                  <select
-                    required={differentGuardian}
-                    value={childForm.guardianType}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianType: event.target.value as GuardianType }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  >
-                    {guardianTypes.map((type) => (
-                      <option key={type} value={type}>{type}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-sm text-foreground">
-                  {guardianNameLabel}
-                  <input
-                    required={differentGuardian}
-                    placeholder={guardianNamePlaceholder}
-                    value={childForm.motherName}
-                    onChange={(event) => setChildForm((current) => ({ ...current, motherName: event.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-              </div>
-              <div className={`grid gap-4 sm:grid-cols-2 ${differentGuardian ? "" : "hidden"}`}>
-                <label className="text-sm text-foreground">
-                  Purok
-                  <input
-                    required={differentGuardian}
-                    value={childForm.guardianAddress.purok}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, purok: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <label className="text-sm text-foreground">
-                  Hacienda (Hda.)
-                  <input
-                    value={childForm.guardianAddress.hacienda}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, hacienda: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <label className="text-sm text-foreground">
-                  Street
-                  <input
-                    value={childForm.guardianAddress.street}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, street: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <label className="text-sm text-foreground">
-                  Barangay
-                  <input
-                    required={differentGuardian}
-                    value={childForm.guardianAddress.barangay}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, barangay: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <label className="text-sm text-foreground">
-                  City/Municipality
-                  <input
-                    required={differentGuardian}
-                    value={childForm.guardianAddress.cityMunicipality}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, cityMunicipality: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <label className="text-sm text-foreground">
-                  Province
-                  <input
-                    required={differentGuardian}
-                    value={childForm.guardianAddress.province}
-                    onChange={(event) => setChildForm((current) => ({ ...current, guardianAddress: { ...current.guardianAddress, province: event.target.value } }))}
-                    className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                  />
-                </label>
-                <div className="rounded-lg border border-input bg-muted/60 px-3 py-2.5 text-sm text-foreground sm:col-span-2">
-                  <p className="text-xs text-muted-foreground">Assigned BHW Area</p>
-                  <p className="mt-1 font-semibold">{assignedBhw.area}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{assignedBhw.bhwName}</p>
-                </div>
-              </div>
-              {!differentGuardian && <div className="rounded-xl border border-[#bfe9d5] bg-[#effcf5] px-4 py-3 text-sm text-[#35745a]">This child will use your guardian account information: <span className="font-semibold">{currentUser?.name}</span>.</div>}
-            </div>
-            )}
-
-            {childStep === "child" && (
+          {errorMessage && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{errorMessage}</div>}
+          <form onSubmit={handleAddChild} className="guardian-form grid gap-4">
             <div className="grid gap-3">
               <h3 className="text-sm font-semibold text-foreground">Child Information</h3>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -612,17 +473,10 @@ export default function UserPortal() {
                 </label>
               </div>
             </div>
-            )}
 
             <DialogFooter>
-              {childStep === "child" ? <>
-                <Button type="button" variant="outline" onClick={() => setActiveDialog(null)}>Cancel</Button>
-                <Button type="button" onClick={() => setChildStep("guardian")} disabled={!canProceedToGuardian}>Next: Guardian Information</Button>
-              </> : <>
-                <Button type="button" variant="outline" onClick={() => setChildStep("child")}>Back</Button>
-                <Button type="button" variant="outline" onClick={() => setActiveDialog(null)}>Cancel</Button>
-                <Button type="submit">Save Child Profile</Button>
-              </>}
+              <Button type="button" variant="outline" onClick={() => setActiveDialog(null)}>Cancel</Button>
+              <Button type="submit" disabled={isSavingChild}>{isSavingChild ? "Saving..." : "Save Child Profile"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -634,7 +488,8 @@ export default function UserPortal() {
             <DialogTitle>Log Meal</DialogTitle>
             <DialogDescription>Add a meal entry that syncs into the admin meal tracker.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddMeal} className="grid gap-4">
+          {errorMessage && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{errorMessage}</div>}
+          <form onSubmit={handleAddMeal} className="guardian-form grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm text-foreground sm:col-span-2">
                 Child
@@ -747,7 +602,8 @@ export default function UserPortal() {
             <DialogTitle>Update Growth</DialogTitle>
             <DialogDescription>Submit a new height and weight record for admin charts and alerts.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddGrowthRecord} className="grid gap-4">
+          {errorMessage && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{errorMessage}</div>}
+          <form onSubmit={handleAddGrowthRecord} className="guardian-form grid gap-4">
             <label className="text-sm text-foreground">
               Child
               <select

@@ -4,12 +4,11 @@ import {
   Baby,
   ChevronLeft,
   ChevronRight,
+  FileText,
   LayoutDashboard,
   Leaf,
   LogOut,
   Plus,
-  Salad,
-  TrendingUp,
   UserRound,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -42,9 +41,7 @@ function UserSidebarContent({
 
   const menuItems = [
     { icon: LayoutDashboard, label: "Dashboard", path: "/user" },
-    { icon: UserRound, label: "Profile", path: "/user/profile" },
-    { icon: Salad, label: "Meals", path: "/user/meals" },
-    { icon: TrendingUp, label: "Growth", path: "/user/growth" },
+    { icon: FileText, label: "Reports", path: "/user/reports" },
   ];
 
   return (

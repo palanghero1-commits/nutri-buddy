@@ -18,14 +18,13 @@ import {
 
 export const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "", roles: ["admin", "bhw"] },
-  { icon: UserCog, label: "Profile", path: "/profile", roles: ["bhw"] },
   { icon: Users, label: "Children", path: "/children", roles: ["admin", "bhw"] },
-  { icon: UtensilsCrossed, label: "Meal Tracker", path: "/meals", roles: ["admin", "bhw"] },
-  { icon: TrendingUp, label: "Growth Monitor", path: "/growth", roles: ["admin", "bhw"] },
+  { icon: UtensilsCrossed, label: "Meal Tracker", path: "/meals", roles: ["bhw"] },
+  { icon: TrendingUp, label: "Growth Monitor", path: "/growth", roles: ["bhw"] },
   { icon: Bell, label: "Alerts", path: "/alerts", roles: ["admin", "bhw"] },
   { icon: FileText, label: "Reports", path: "/reports", roles: ["admin", "bhw"] },
   { icon: UserCog, label: "BHW Management", path: "/bhws", roles: ["admin"] },
-  { icon: UsersRound, label: "Guardians", path: "/guardians", roles: ["admin"] },
+  { icon: UsersRound, label: "Guardians", path: "/guardians", roles: ["admin", "bhw"] },
 ];
 
 interface SidebarContentProps {

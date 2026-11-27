@@ -6,11 +6,16 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatChildAge } from "@/lib/mockData";
 
 export default function Dashboard() {
-  const { dashboardStats, children, alerts, actionPlans } = useNutriData();
+  const { dashboardStats, children, mealEntries, growthData, alerts, actionPlans } = useNutriData();
   const { staffRole, staffUser } = useAuth();
   const basePath = staffRole === "bhw" ? "/bhw" : "/admin";
   const unreadAlerts = alerts.filter((a) => !a.read);
   const plansNeedingFollowUp = Object.values(actionPlans).filter((plan) => !plan.completedAt && (plan.severity === "Priority follow-up" || plan.overdue));
+  const recentMeals = [...mealEntries].sort((a, b) => `${b.date}-${b.id}`.localeCompare(`${a.date}-${a.id}`)).slice(0, 4);
+  const recentGrowth = Object.entries(growthData)
+    .flatMap(([childId, records]) => records.map((record) => ({ childId, ...record })))
+    .sort((a, b) => `${b.date}-${b.childId}`.localeCompare(`${a.date}-${a.childId}`))
+    .slice(0, 4);
   const statusData = [
     { name: "Normal", value: dashboardStats.normalCount, color: "#192853" },
     { name: "Underweight", value: dashboardStats.underweightCount, color: "#FFE14E" },
@@ -32,12 +37,12 @@ export default function Dashboard() {
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+      <div className={`grid grid-cols-1 gap-4 mt-6 sm:grid-cols-2 ${staffRole === "admin" ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
         {[
           { label: "Children Monitored", value: dashboardStats.totalChildren, icon: Users, bg: "bg-sky" },
           { label: "Meals Logged Today", value: dashboardStats.mealsLoggedToday, icon: Utensils, bg: "bg-peach" },
           { label: "Pending Alerts", value: dashboardStats.pendingAlerts, icon: AlertTriangle, bg: "bg-coral-light" },
-          { label: "Normal Status", value: `${dashboardStats.totalChildren ? Math.round((dashboardStats.normalCount / dashboardStats.totalChildren) * 100) : 0}%`, icon: Heart, bg: "bg-sage" },
+          ...(staffRole === "admin" ? [] : [{ label: "Normal Status", value: `${dashboardStats.totalChildren ? Math.round((dashboardStats.normalCount / dashboardStats.totalChildren) * 100) : 0}%`, icon: Heart, bg: "bg-sage" }]),
         ].map((stat, i) => (
           <div key={stat.label} className={`stat-card section-enter stagger-${i + 1}`}>
             <div className="flex items-center justify-between">
@@ -57,6 +62,17 @@ export default function Dashboard() {
         <div><p className="text-sm text-muted-foreground">Action Plans Needing Follow-up</p><p className="mt-1 text-2xl font-bold">{plansNeedingFollowUp.length}</p><p className="mt-1 text-xs text-muted-foreground">Priority or overdue plans requiring BHW review.</p></div>
         <Link to={`${basePath}/alerts`} className="w-fit rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted">Review action plans</Link>
       </div>
+
+      {staffRole === "admin" && <section aria-label="Meal and growth dashboard summaries" className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="stat-card section-enter stagger-2">
+          <div className="mb-4 flex items-center justify-between"><div><h2 className="font-semibold text-foreground">Recent Meals</h2><p className="mt-1 text-xs text-muted-foreground">Latest meal records across children</p></div><Utensils className="h-5 w-5 text-primary" /></div>
+          {recentMeals.length ? <div className="divide-y divide-border/70">{recentMeals.map((meal) => <div key={meal.id} className="flex items-center justify-between gap-3 py-3 first:pt-0"><div className="min-w-0"><p className="truncate text-sm font-semibold">{children.find((child) => child.id === meal.childId)?.name || "Unknown child"} <span className="font-normal text-muted-foreground">· {meal.mealType}</span></p><p className="mt-0.5 truncate text-xs text-muted-foreground">{meal.foods.join(", ") || "No food details"}</p></div><div className="shrink-0 text-right"><p className="text-sm font-bold text-primary">{meal.calories} kcal</p><p className="mt-0.5 text-xs text-muted-foreground">{meal.date}</p></div></div>)}</div> : <p className="rounded-lg bg-muted/60 px-4 py-8 text-center text-sm text-muted-foreground">No meal records yet.</p>}
+        </div>
+        <div className="stat-card section-enter stagger-3">
+          <div className="mb-4 flex items-center justify-between"><div><h2 className="font-semibold text-foreground">Recent Growth Updates</h2><p className="mt-1 text-xs text-muted-foreground">Latest measurements across children</p></div><TrendingUp className="h-5 w-5 text-primary" /></div>
+          {recentGrowth.length ? <div className="divide-y divide-border/70">{recentGrowth.map((record, index) => <div key={`${record.childId}-${record.date}-${index}`} className="flex items-center justify-between gap-3 py-3 first:pt-0"><div className="min-w-0"><p className="truncate text-sm font-semibold">{children.find((child) => child.id === record.childId)?.name || "Unknown child"}</p><p className="mt-0.5 text-xs text-muted-foreground">{record.date}</p></div><div className="flex shrink-0 items-center gap-3 text-right"><span className="inline-flex items-center gap-1 text-sm font-semibold"><Scale className="h-3.5 w-3.5 text-muted-foreground" />{record.weight} kg</span><span className="inline-flex items-center gap-1 text-sm font-semibold"><Ruler className="h-3.5 w-3.5 text-muted-foreground" />{record.height} cm</span></div></div>)}</div> : <p className="rounded-lg bg-muted/60 px-4 py-8 text-center text-sm text-muted-foreground">No growth measurements yet.</p>}
+        </div>
+      </section>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
         {/* Status distribution */}

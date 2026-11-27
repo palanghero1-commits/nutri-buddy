@@ -16,6 +16,8 @@ import { useNutriData } from "@/hooks/useNutriData";
 import { normalizeGrowthDateInput } from "@/lib/featureGuard";
 
 const currentMonth = new Date().toISOString().slice(0, 7);
+type GrowthSortKey = "childName" | "date" | "weight" | "height";
+type GrowthSort = { key: GrowthSortKey; direction: "asc" | "desc" };
 
 function formatDelta(value: number, unit: string) {
   if (value === 0) return `No change`;
@@ -34,16 +36,24 @@ export default function UserGrowthPage() {
   });
   const myChildren = children.filter((child) => child.createdByEmail === currentUser?.email);
   const [selectedChildId, setSelectedChildId] = useState("");
-  const growthRecords = myChildren
+  const [growthSort, setGrowthSort] = useState<GrowthSort>({ key: "date", direction: "desc" });
+  const allGrowthRecords = myChildren
     .flatMap((child) =>
       (growthData[child.id] ?? []).map((record) => ({
         ...record,
         childId: child.id,
         childName: child.name,
       })),
-    )
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const latestRecord = growthRecords[0];
+    );
+  const growthRecords = [...allGrowthRecords].sort((a, b) => {
+    const comparison = growthSort.key === "childName"
+      ? a.childName.localeCompare(b.childName, undefined, { sensitivity: "base" })
+      : growthSort.key === "date"
+        ? a.date.localeCompare(b.date)
+        : a[growthSort.key] - b[growthSort.key];
+    return growthSort.direction === "asc" ? comparison : -comparison;
+  });
+  const latestRecord = [...allGrowthRecords].sort((a, b) => b.date.localeCompare(a.date))[0];
   const selectedChild = myChildren.find((child) => child.id === selectedChildId) ?? myChildren[0];
   const selectedChildGrowth = useMemo(
     () => (selectedChild ? [...(growthData[selectedChild.id] ?? [])].sort((a, b) => a.date.localeCompare(b.date)) : []),
@@ -84,6 +94,14 @@ export default function UserGrowthPage() {
     }));
     setIsGrowthDialogOpen(false);
   };
+
+  const sortBy = (key: GrowthSortKey) => {
+    setGrowthSort((current) => ({
+      key,
+      direction: current.key === key && current.direction === "asc" ? "desc" : "asc",
+    }));
+  };
+  const sortMarker = (key: GrowthSortKey) => growthSort.key !== key ? "↕" : growthSort.direction === "asc" ? "↑" : "↓";
 
   return (
     <>
@@ -230,10 +248,10 @@ export default function UserGrowthPage() {
               <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="px-3 py-3 font-medium">Child</th>
-                    <th className="px-3 py-3 font-medium">Date</th>
-                    <th className="px-3 py-3 font-medium">Weight</th>
-                    <th className="px-3 py-3 font-medium">Height</th>
+                    <th aria-sort={growthSort.key === "childName" ? (growthSort.direction === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-3 font-medium"><button type="button" onClick={() => sortBy("childName")} className="inline-flex items-center gap-1 hover:text-foreground" aria-label={`Sort by child name, currently ${growthSort.key === "childName" ? growthSort.direction : "unsorted"}`}>Child <span aria-hidden="true">{sortMarker("childName")}</span></button></th>
+                    <th aria-sort={growthSort.key === "date" ? (growthSort.direction === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-3 font-medium"><button type="button" onClick={() => sortBy("date")} className="inline-flex items-center gap-1 hover:text-foreground" aria-label={`Sort by date, currently ${growthSort.key === "date" ? growthSort.direction : "unsorted"}`}>Date <span aria-hidden="true">{sortMarker("date")}</span></button></th>
+                    <th aria-sort={growthSort.key === "weight" ? (growthSort.direction === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-3 font-medium"><button type="button" onClick={() => sortBy("weight")} className="inline-flex items-center gap-1 hover:text-foreground" aria-label={`Sort by weight, currently ${growthSort.key === "weight" ? growthSort.direction : "unsorted"}`}>Weight <span aria-hidden="true">{sortMarker("weight")}</span></button></th>
+                    <th aria-sort={growthSort.key === "height" ? (growthSort.direction === "asc" ? "ascending" : "descending") : "none"} className="px-3 py-3 font-medium"><button type="button" onClick={() => sortBy("height")} className="inline-flex items-center gap-1 hover:text-foreground" aria-label={`Sort by height, currently ${growthSort.key === "height" ? growthSort.direction : "unsorted"}`}>Height <span aria-hidden="true">{sortMarker("height")}</span></button></th>
                     <th className="px-3 py-3 text-right font-medium">Profile</th>
                   </tr>
                 </thead>
@@ -267,7 +285,7 @@ export default function UserGrowthPage() {
             <DialogTitle>Update Growth</DialogTitle>
             <DialogDescription>Submit a growth update without leaving the Growth page.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddGrowthRecord} className="grid gap-4">
+          <form onSubmit={handleAddGrowthRecord} className="guardian-form grid gap-4">
             <label className="text-sm text-foreground">
               Child
               <select
