@@ -29,7 +29,7 @@ function statusClass(status: string) {
   return "bg-[#fff8dd] text-[#a8790d]";
 }
 
-function buildBhwGuardianList(children: Child[], registeredGuardians: Guardian[]) {
+function buildGuardianList(children: Child[], registeredGuardians: Guardian[]) {
   const registeredByEmail = new Map(registeredGuardians.map((guardian) => [guardian.email.toLowerCase(), guardian]));
   const guardians = new Map<string, Guardian>();
   registeredGuardians.forEach((guardian) => guardians.set(guardian.email.toLowerCase(), { ...guardian, children: [...guardian.children] }));
@@ -38,7 +38,7 @@ function buildBhwGuardianList(children: Child[], registeredGuardians: Guardian[]
     const email = child.createdByEmail?.trim().toLowerCase() || "";
     const name = child.parentName?.trim() || child.motherName?.trim() || "Guardian not recorded";
     const address = child.address?.trim() || "";
-    const key = email || (name !== "Guardian not recorded" ? `${name.toLowerCase()}|${address.toLowerCase()}` : `child:${child.id}`);
+    const key = email || child.guardianId || (name !== "Guardian not recorded" ? `${name.toLowerCase()}|${address.toLowerCase()}` : `child:${child.id}`);
     const account = email ? registeredByEmail.get(email) : undefined;
     let guardian = guardians.get(key);
 
@@ -84,7 +84,7 @@ export default function GuardiansPage() {
     setErrorMessage("");
     try {
       const result = await apiRequest<{ guardians: Guardian[] }>("/api/guardians");
-      setGuardians(staffRole === "bhw" ? buildBhwGuardianList(visibleChildren, result.guardians) : result.guardians);
+      setGuardians(buildGuardianList(visibleChildren, result.guardians));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to load guardians.";
       setErrorMessage(message);
@@ -92,7 +92,7 @@ export default function GuardiansPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [staffRole, toast, visibleChildren]);
+  }, [toast, visibleChildren]);
 
   useEffect(() => { void loadGuardians(); }, [loadGuardians]);
 

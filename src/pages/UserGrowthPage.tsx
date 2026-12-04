@@ -105,46 +105,47 @@ export default function UserGrowthPage() {
 
   return (
     <>
-      <main className="mx-auto max-w-7xl px-4 py-7 sm:px-6 lg:py-9">
+      <div className="min-h-screen bg-[#f3f7fc]">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <section className="section-enter flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-sky px-3 py-1 text-xs font-semibold text-foreground">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#edf4ff] px-3 py-1 text-xs font-bold text-[#2866ba]">
               <TrendingUp className="h-3.5 w-3.5" />
               Growth records
             </div>
-            <h1 className="mt-4 text-3xl font-bold leading-tight text-foreground">Growth</h1>
+            <h1 className="mt-3 text-3xl font-bold leading-tight text-[#172b4d]">Growth & development</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Review submitted height and weight updates for your child profiles.
+              Follow height and weight changes across your children over time.
             </p>
           </div>
-          <Button onClick={() => setIsGrowthDialogOpen(true)} disabled={myChildren.length === 0}>
+          <Button onClick={() => setIsGrowthDialogOpen(true)} disabled={myChildren.length === 0} className="h-11 gap-2 rounded-xl bg-[#2866ba] px-5 text-white shadow-sm hover:bg-[#21579f]">
             Update Growth
           </Button>
         </section>
 
         <section className="mt-5 grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-            <CalendarDays className="h-5 w-5 text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">Total Records</p>
-            <p className="mt-1 text-2xl font-bold text-foreground">{growthRecords.length}</p>
+          <div className="rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#edf4ff] text-[#4b83d2]"><CalendarDays className="h-5 w-5" /></span>
+            <p className="mt-3 text-sm text-[#8291a8]">Total records</p>
+            <p className="mt-1 text-2xl font-bold text-[#172b4d]">{growthRecords.length}</p>
           </div>
-          <div className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-            <Scale className="h-5 w-5 text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">Latest Weight</p>
-            <p className="mt-1 text-2xl font-bold text-foreground">
+          <div className="rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#eaf8f3] text-[#399b79]"><Scale className="h-5 w-5" /></span>
+            <p className="mt-3 text-sm text-[#8291a8]">Latest weight</p>
+            <p className="mt-1 text-2xl font-bold text-[#172b4d]">
               {latestRecord ? `${latestRecord.weight} kg` : "-"}
             </p>
           </div>
-          <div className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-            <Ruler className="h-5 w-5 text-muted-foreground" />
-            <p className="mt-3 text-sm text-muted-foreground">Latest Height</p>
-            <p className="mt-1 text-2xl font-bold text-foreground">
+          <div className="rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f2edff] text-[#7654b5]"><Ruler className="h-5 w-5" /></span>
+            <p className="mt-3 text-sm text-[#8291a8]">Latest height</p>
+            <p className="mt-1 text-2xl font-bold text-[#172b4d]">
               {latestRecord ? `${latestRecord.height} cm` : "-"}
             </p>
           </div>
         </section>
 
-        <section className="mt-5 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+        <section className="mt-5 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)] sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-foreground">Child Growth Progress</h2>
@@ -230,7 +231,7 @@ export default function UserGrowthPage() {
           )}
         </section>
 
-        <section className="mt-5 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+        <section className="mt-5 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)] sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-foreground">Growth History</h2>
@@ -278,9 +279,10 @@ export default function UserGrowthPage() {
           )}
         </section>
       </main>
+      </div>
 
       <Dialog open={isGrowthDialogOpen} onOpenChange={setIsGrowthDialogOpen}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="guardian-dialog max-h-[92vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Update Growth</DialogTitle>
             <DialogDescription>Submit a growth update without leaving the Growth page.</DialogDescription>

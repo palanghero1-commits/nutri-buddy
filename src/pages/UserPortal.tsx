@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   Bell,
   Plus,
+  Pill,
   Salad,
   ShieldCheck,
   Sparkles,
@@ -22,14 +23,16 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useNutriData } from "@/hooks/useNutriData";
 import { formatChildAge, getBhwForAddress } from "@/lib/mockData";
+import type { NutritionRecordKind } from "@/lib/mockData";
+import { estimateMealNutrition } from "@/lib/foodNutrition";
 import GuardianDashboardOverview from "@/components/GuardianDashboardOverview";
 
 const today = new Date().toISOString().slice(0, 10);
 const currentMonth = new Date().toISOString().slice(0, 7);
 export default function UserPortal() {
   const { currentUser } = useAuth();
-  const { children, mealEntries, growthData, addChild, addMealEntry, addGrowthRecord } = useNutriData();
-  const [activeDialog, setActiveDialog] = useState<"child" | "meal" | "growth" | null>(null);
+  const { children, mealEntries, growthData, addChild, addMealEntry, addGrowthRecord, addNutritionRecord } = useNutriData();
+  const [activeDialog, setActiveDialog] = useState<"child" | "meal" | "growth" | "vitamin" | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [childForm, setChildForm] = useState({
     firstName: "",
@@ -46,10 +49,7 @@ export default function UserPortal() {
     date: today,
     mealType: "Breakfast",
     foods: "",
-    calories: "",
-    protein: "",
-    carbs: "",
-    fat: "",
+    servingGrams: "100",
   });
   const [growthForm, setGrowthForm] = useState({
     childId: "",
@@ -57,6 +57,7 @@ export default function UserPortal() {
     weight: "",
     height: "",
   });
+  const [vitaminForm, setVitaminForm] = useState({ childId: "", date: today, itemName: "", amount: "1", unit: "dose", notes: "" });
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSavingChild, setIsSavingChild] = useState(false);
@@ -66,6 +67,8 @@ export default function UserPortal() {
     [children, currentUser?.email],
   );
   const calculatedChildAge = formatChildAge(childForm.birthDate);
+  const mealFoods = mealForm.foods.split(",").map((food) => food.trim()).filter(Boolean);
+  const mealEstimate = estimateMealNutrition(mealFoods, Number(mealForm.servingGrams));
 
   useEffect(() => {
     const requestedDialog = searchParams.get("dialog");
@@ -80,6 +83,12 @@ export default function UserPortal() {
       setMealForm((current) => ({ ...current, childId: myChildren[0].id }));
     }
   }, [mealForm.childId, myChildren]);
+
+  useEffect(() => {
+    if (!vitaminForm.childId && myChildren.length > 0) {
+      setVitaminForm((current) => ({ ...current, childId: myChildren[0].id }));
+    }
+  }, [myChildren, vitaminForm.childId]);
 
   useEffect(() => {
     if (!growthForm.childId && myChildren.length > 0) {
@@ -154,17 +163,21 @@ export default function UserPortal() {
       setErrorMessage("Please choose a child and enter at least one food item.");
       return;
     }
+    if (!mealEstimate.recognizedFoods.length || mealEstimate.unrecognizedFoods.length) {
+      setErrorMessage(`Nutrition data is unavailable for: ${mealEstimate.unrecognizedFoods.join(", ") || "these foods"}. Choose foods from the supported list to calculate the meal.`);
+      return;
+    }
 
     try {
       await addMealEntry({
         childId: mealForm.childId,
         date: mealForm.date,
         mealType: mealForm.mealType as "Breakfast" | "Lunch" | "Dinner" | "Snack",
-        foods: mealForm.foods.split(",").map((food) => food.trim()).filter(Boolean),
-        calories: Number(mealForm.calories),
-        protein: Number(mealForm.protein),
-        carbs: Number(mealForm.carbs),
-        fat: Number(mealForm.fat),
+        foods: mealFoods,
+        calories: mealEstimate.calories,
+        protein: mealEstimate.protein,
+        carbs: mealEstimate.carbs,
+        fat: mealEstimate.fat,
       });
 
       setMealForm((current) => ({
@@ -172,16 +185,30 @@ export default function UserPortal() {
         date: today,
         mealType: "Breakfast",
         foods: "",
-        calories: "",
-        protein: "",
-        carbs: "",
-        fat: "",
+        servingGrams: "100",
       }));
       setErrorMessage("");
       setMessage("Meal entry saved. It is now visible in the admin meal tracker.");
       setActiveDialog(null);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Meal entry could not be saved.");
+    }
+  };
+
+  const handleAddVitamin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage("");
+    if (!vitaminForm.childId || !vitaminForm.itemName.trim() || Number(vitaminForm.amount) <= 0 || !vitaminForm.unit) {
+      setErrorMessage("Choose a child and enter the vitamin, amount, and unit.");
+      return;
+    }
+    try {
+      await addNutritionRecord({ ...vitaminForm, kind: "vitamin" as NutritionRecordKind, amount: Number(vitaminForm.amount) });
+      setVitaminForm((current) => ({ ...current, date: today, itemName: "", amount: "1", unit: "dose", notes: "" }));
+      setMessage("Vitamin record saved. You can review it in the child’s nutrition history.");
+      setActiveDialog(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Vitamin record could not be saved.");
     }
   };
 
@@ -375,7 +402,7 @@ export default function UserPortal() {
           setMessage("");
         }
       }}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="guardian-dialog max-h-[92vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Add Child Profile</DialogTitle>
             <DialogDescription>The registered guardian on your account will be linked automatically.</DialogDescription>
@@ -483,7 +510,7 @@ export default function UserPortal() {
       </Dialog>
 
       <Dialog open={activeDialog === "meal"} onOpenChange={(open) => setActiveDialog(open ? "meal" : null)}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="guardian-dialog max-h-[92vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Log Meal</DialogTitle>
             <DialogDescription>Add a meal entry that syncs into the admin meal tracker.</DialogDescription>
@@ -538,51 +565,30 @@ export default function UserPortal() {
                   onChange={(event) => setMealForm((current) => ({ ...current, foods: event.target.value }))}
                   className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
                 />
+                <span className="mt-1 block text-xs text-muted-foreground">Nutrition updates as you type. Examples: rice, fish, banana, egg, milk, chicken, bread, potato, papaya, mango, oatmeal.</span>
+              </label>
+              <label className="text-sm text-foreground sm:col-span-2">
+                Serving size per food (g)
+                <input required min="1" type="number" value={mealForm.servingGrams} onChange={(event) => setMealForm((current) => ({ ...current, servingGrams: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" />
+                <span className="mt-1 block text-xs text-muted-foreground">Estimated nutrition uses this portion for each listed food.</span>
               </label>
               <label className="text-sm text-foreground">
-                Calories
-                <input
-                  required
-                  min="0"
-                  type="number"
-                  value={mealForm.calories}
-                  onChange={(event) => setMealForm((current) => ({ ...current, calories: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
+                Calories (kcal)
+                <input readOnly value={mealEstimate.calories} className="mt-1 w-full rounded-lg border border-input bg-muted px-3 py-2.5" />
               </label>
               <label className="text-sm text-foreground">
                 Protein (g)
-                <input
-                  required
-                  min="0"
-                  type="number"
-                  value={mealForm.protein}
-                  onChange={(event) => setMealForm((current) => ({ ...current, protein: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
+                <input readOnly value={mealEstimate.protein} className="mt-1 w-full rounded-lg border border-input bg-muted px-3 py-2.5" />
               </label>
               <label className="text-sm text-foreground">
                 Carbs (g)
-                <input
-                  required
-                  min="0"
-                  type="number"
-                  value={mealForm.carbs}
-                  onChange={(event) => setMealForm((current) => ({ ...current, carbs: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
+                <input readOnly value={mealEstimate.carbs} className="mt-1 w-full rounded-lg border border-input bg-muted px-3 py-2.5" />
               </label>
               <label className="text-sm text-foreground">
                 Fat (g)
-                <input
-                  required
-                  min="0"
-                  type="number"
-                  value={mealForm.fat}
-                  onChange={(event) => setMealForm((current) => ({ ...current, fat: event.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"
-                />
+                <input readOnly value={mealEstimate.fat} className="mt-1 w-full rounded-lg border border-input bg-muted px-3 py-2.5" />
               </label>
+              {mealEstimate.unrecognizedFoods.length > 0 && <p className="text-xs text-destructive sm:col-span-2">No nutrition data for: {mealEstimate.unrecognizedFoods.join(", ")}. Select foods supported by the nutrition estimator.</p>}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setActiveDialog(null)}>
@@ -596,8 +602,30 @@ export default function UserPortal() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={activeDialog === "vitamin"} onOpenChange={(open) => setActiveDialog(open ? "vitamin" : null)}>
+        <DialogContent className="guardian-dialog max-h-[92vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Record Vitamin Given</DialogTitle>
+            <DialogDescription>Save a vitamin record to the child’s shared nutrition history.</DialogDescription>
+          </DialogHeader>
+          {errorMessage && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{errorMessage}</div>}
+          <form onSubmit={handleAddVitamin} className="guardian-form grid gap-4 sm:grid-cols-2">
+            <label className="text-sm text-foreground sm:col-span-2">Child<select required disabled={!myChildren.length} value={vitaminForm.childId} onChange={(event) => setVitaminForm((current) => ({ ...current, childId: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5"><option value="">Select child</option>{myChildren.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}</select></label>
+            <label className="text-sm text-foreground">Date given<input required type="date" value={vitaminForm.date} onChange={(event) => setVitaminForm((current) => ({ ...current, date: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+            <label className="text-sm text-foreground">Vitamin / supplement<input required maxLength={180} value={vitaminForm.itemName} onChange={(event) => setVitaminForm((current) => ({ ...current, itemName: event.target.value }))} placeholder="Vitamin A" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+            <label className="text-sm text-foreground">Amount<input required type="number" min="0.01" step="0.01" value={vitaminForm.amount} onChange={(event) => setVitaminForm((current) => ({ ...current, amount: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+            <label className="text-sm text-foreground">Unit<select required value={vitaminForm.unit} onChange={(event) => setVitaminForm((current) => ({ ...current, unit: event.target.value }))} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5">{["dose", "tablet", "capsule", "drop", "ml"].map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></label>
+            <label className="text-sm text-foreground sm:col-span-2">Notes (optional)<input value={vitaminForm.notes} onChange={(event) => setVitaminForm((current) => ({ ...current, notes: event.target.value }))} placeholder="Dose details or observation" className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5" /></label>
+            <DialogFooter className="sm:col-span-2">
+              <Button type="button" variant="outline" onClick={() => setActiveDialog(null)}>Cancel</Button>
+              <Button type="submit" disabled={!myChildren.length}><Pill className="mr-2 h-4 w-4" />Save Vitamin</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={activeDialog === "growth"} onOpenChange={(open) => setActiveDialog(open ? "growth" : null)}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="guardian-dialog max-h-[92vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Update Growth</DialogTitle>
             <DialogDescription>Submit a new height and weight record for admin charts and alerts.</DialogDescription>

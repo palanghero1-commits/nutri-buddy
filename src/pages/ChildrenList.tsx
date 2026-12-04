@@ -58,6 +58,10 @@ function formatGuardianAddress(address: GuardianAddress) {
     .join(", ");
 }
 
+function getChildCardName(child: Child) {
+  return [child.firstName, child.lastName].map((part) => part.trim()).filter(Boolean).join(" ") || child.name;
+}
+
 function createEmptyForm(assignedArea: string): ChildForm {
   return {
     firstName: "",
@@ -102,6 +106,7 @@ export default function ChildrenList() {
   const { staffRole, staffUser } = useAuth();
   const { toast } = useToast();
   const [search, setSearch] = useState("");
+  const [selectedArea, setSelectedArea] = useState("all");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingChild, setEditingChild] = useState<Child | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -115,7 +120,14 @@ export default function ChildrenList() {
     [staffRole, staffUser?.assignedArea],
   );
 
-  const filtered = children.filter((child) => child.name.toLowerCase().includes(search.toLowerCase()));
+  const areaFilter = staffRole === "bhw" ? staffAssignedArea : selectedArea;
+  const areaOptions = staffRole === "bhw" && staffUser?.assignedArea
+    ? [{ area: staffUser.assignedArea }]
+    : tinampaanAreas;
+  const filtered = children.filter((child) =>
+    child.name.toLowerCase().includes(search.toLowerCase()) &&
+    (areaFilter === "all" || child.assignedArea === areaFilter),
+  );
 
   const openAddDialog = () => {
     setEditingChild(null);
@@ -214,38 +226,53 @@ export default function ChildrenList() {
         )}
       </div>
 
-      <div className="relative mt-6 section-enter stagger-1">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="Search children..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-input bg-card text-sm focus:outline-none focus:ring-2 focus:ring-ring/30"
-        />
+      <div className="mt-6 flex flex-col gap-3 section-enter stagger-1 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Search children..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="w-full rounded-lg border border-input bg-card py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-ring/30"
+          />
+        </div>
+        <label className="flex shrink-0 items-center gap-2 text-sm font-medium text-muted-foreground">
+          Assigned Area
+          <select
+            aria-label="Filter children by assigned area"
+            value={staffRole === "bhw" ? staffAssignedArea : selectedArea}
+            disabled={staffRole === "bhw"}
+            onChange={(event) => setSelectedArea(event.target.value)}
+            className="h-10 min-w-[190px] rounded-lg border border-input bg-card px-3 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-80"
+          >
+            {staffRole !== "bhw" && <option value="all">All areas</option>}
+            {areaOptions.map(({ area }) => <option key={area} value={area}>{area}</option>)}
+          </select>
+        </label>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {filtered.map((child, index) => (
           <div key={child.id} className={`stat-card section-enter stagger-${(index % 5) + 1} group`}>
-            <div className="flex items-start justify-between gap-3 mb-4">
+            <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="w-12 h-12 rounded-full bg-sage flex items-center justify-center text-sm font-bold text-sage-deep group-hover:scale-105 transition-transform">
                   {child.avatar}
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-foreground">{child.name}</h3>
-                  <p className="text-xs text-muted-foreground">
+                  <h3 className="break-words font-semibold text-foreground">{getChildCardName(child)}</h3>
+                  <p className="whitespace-nowrap text-xs text-muted-foreground">
                     {child.ageDisplay || formatChildAge(child.birthDate) || `${child.age} years old`} - {child.gender}
                   </p>
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
-                <Button type="button" asChild variant="outline" size="sm">
+              <div className="flex w-full shrink-0 gap-2 xl:w-auto">
+                <Button type="button" asChild variant="outline" size="sm" className="flex-1 justify-center xl:flex-none">
                   <Link to={`${childProfileBasePath}/${child.id}`}><History className="h-4 w-4" /> History</Link>
                 </Button>
                 {canManageRecords && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => openEditDialog(child)}>
+                  <Button type="button" variant="outline" size="sm" className="flex-1 justify-center xl:flex-none" onClick={() => openEditDialog(child)}>
                     <Edit className="h-4 w-4" /> Edit
                   </Button>
                 )}
@@ -283,39 +310,25 @@ export default function ChildrenList() {
               </span>
             </div>
 
-            {staffRole === "bhw" ? (
-              <details className="mt-3 border-t border-border pt-3 group">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
-                  <span>Guardian Information</span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                  <p className="break-words"><span className="font-medium text-foreground">Guardian:</span> {child.parentName || "Not recorded"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Guardian type:</span> {child.guardianType || "Not recorded"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Mother:</span> {child.motherName || child.parentName || "Not recorded"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Father:</span> {child.fatherName || "Not recorded"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Address:</span> {child.address || "Not recorded"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Assigned area:</span> {child.assignedArea || "Not assigned"}</p>
-                  <p className="break-words"><span className="font-medium text-foreground">Assigned BHW:</span> {child.assignedBhwName || "Not assigned"}</p>
-                </div>
-              </details>
-            ) : (
-              <div className="mt-3 border-t border-border pt-3">
-                <p className="text-xs font-semibold text-foreground">Guardian Information</p>
-                <div className="mt-2 grid gap-1 text-xs text-muted-foreground">
-                  <p className="break-words">Mother: {child.motherName || child.parentName}</p>
-                  <p className="break-words">Father: {child.fatherName || "Not recorded"}</p>
-                  <p className="break-words">Guardian: {child.parentName}</p>
-                  <p className="break-words">Type of Guardian: {child.guardianType || "Not recorded"}</p>
-                  <p className="break-words">Address: {child.address || "Not recorded"}</p>
-                  <p className="break-words">Assigned Area: {child.assignedArea || "Not assigned"}</p>
-                  <p className="break-words">Assigned BHW: {child.assignedBhwName || "Not assigned"}</p>
-                </div>
+            <details className="mt-3 border-t border-border pt-3 group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+                <span>Guardian Information</span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 grid gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                <p className="break-words"><span className="font-medium text-foreground">Guardian:</span> {child.parentName || "Not recorded"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Guardian type:</span> {child.guardianType || "Not recorded"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Mother:</span> {child.motherName || child.parentName || "Not recorded"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Father:</span> {child.fatherName || "Not recorded"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Address:</span> {child.address || "Not recorded"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Assigned area:</span> {child.assignedArea || "Not assigned"}</p>
+                <p className="break-words"><span className="font-medium text-foreground">Assigned BHW:</span> {child.assignedBhwName || "Not assigned"}</p>
               </div>
-            )}
+            </details>
           </div>
         ))}
       </div>
+      {filtered.length === 0 && <div className="mt-6 rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">No children match the selected area and search.</div>}
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => (open ? setIsDialogOpen(true) : closeDialog())}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">

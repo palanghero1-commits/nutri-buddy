@@ -41,6 +41,7 @@ export const schemaStatements = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   `CREATE TABLE IF NOT EXISTS children (
     id VARCHAR(64) PRIMARY KEY,
+    guardian_id VARCHAR(64) NULL,
     first_name VARCHAR(100) NOT NULL,
     middle_name VARCHAR(100) NULL,
     last_name VARCHAR(100) NOT NULL,
@@ -74,6 +75,24 @@ export const schemaStatements = [
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  `CREATE TABLE IF NOT EXISTS guardian_profiles (
+    id VARCHAR(64) PRIMARY KEY,
+    linked_user_email VARCHAR(190) NULL,
+    name VARCHAR(150) NOT NULL,
+    guardian_type VARCHAR(30) NULL,
+    mother_name VARCHAR(150) NULL,
+    father_name VARCHAR(150) NULL,
+    resident_address TEXT NULL,
+    guardian_purok VARCHAR(120) NULL,
+    guardian_hacienda VARCHAR(120) NULL,
+    guardian_street VARCHAR(160) NULL,
+    guardian_barangay VARCHAR(120) NULL,
+    guardian_city_municipality VARCHAR(120) NULL,
+    guardian_province VARCHAR(120) NULL,
+    contact_number VARCHAR(40) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS meal_entries (
     id VARCHAR(64) PRIMARY KEY,
     child_id VARCHAR(64) NOT NULL,
@@ -84,9 +103,24 @@ export const schemaStatements = [
     protein DECIMAL(6,2) NOT NULL,
     carbs DECIMAL(6,2) NOT NULL,
     fat DECIMAL(6,2) NOT NULL,
+    preparation_notes TEXT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_meal_child (child_id),
     CONSTRAINT fk_meal_child FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS nutrition_records (
+    id VARCHAR(64) PRIMARY KEY,
+    child_id VARCHAR(64) NOT NULL,
+    date_value DATE NOT NULL,
+    record_type ENUM('vitamin', 'additional_food') NOT NULL,
+    item_name VARCHAR(180) NOT NULL,
+    amount DECIMAL(8,2) NOT NULL,
+    unit VARCHAR(40) NOT NULL,
+    notes TEXT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_nutrition_record_child_date (child_id, date_value),
+    CONSTRAINT fk_nutrition_record_child FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   `CREATE TABLE IF NOT EXISTS growth_records (
@@ -166,6 +200,7 @@ export async function ensureSchema(connection) {
 
   await ensureChildrenColumns(connection);
   await ensureUserColumns(connection);
+  await ensureFeatureColumns(connection);
   await ensureUserRoleEnum(connection);
 }
 
@@ -243,6 +278,61 @@ async function ensureChildrenColumns(connection) {
   if (!existingColumns.has("assigned_bhw_email")) {
     await connection.query("ALTER TABLE children ADD COLUMN assigned_bhw_email VARCHAR(190) NULL AFTER assigned_bhw_name");
     await connection.query("UPDATE children SET assigned_bhw_email = 'bhw@nutritrack.gov.ph' WHERE assigned_bhw_email IS NULL OR assigned_bhw_email = ''");
+  }
+}
+
+async function ensureFeatureColumns(connection) {
+  const [childColumns] = await connection.query(
+    "SELECT column_name AS columnName FROM information_schema.columns WHERE table_schema = ? AND table_name = 'children'",
+    [dbConfig.database],
+  );
+  if (!childColumns.some((column) => column.columnName === "guardian_id")) {
+    await connection.query("ALTER TABLE children ADD COLUMN guardian_id VARCHAR(64) NULL AFTER id");
+  }
+
+  const [mealColumns] = await connection.query(
+    "SELECT column_name AS columnName FROM information_schema.columns WHERE table_schema = ? AND table_name = 'meal_entries'",
+    [dbConfig.database],
+  );
+  if (!mealColumns.some((column) => column.columnName === "preparation_notes")) {
+    await connection.query("ALTER TABLE meal_entries ADD COLUMN preparation_notes TEXT NULL AFTER fat");
+  }
+
+  const [childRows] = await connection.query(
+    "SELECT * FROM children WHERE guardian_id IS NULL",
+  );
+  for (const child of childRows) {
+    const id = `legacy-${child.id}`;
+    await connection.query(
+      `INSERT IGNORE INTO guardian_profiles (id, linked_user_email, name, guardian_type, mother_name, father_name, resident_address, guardian_purok, guardian_hacienda, guardian_street, guardian_barangay, guardian_city_municipality, guardian_province)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, child.created_by_email || null, child.parent_name || child.mother_name || "GUARDIAN NOT RECORDED", child.guardian_type, child.mother_name, child.father_name, child.parent_address, child.guardian_purok, child.guardian_hacienda, child.guardian_street, child.guardian_barangay, child.guardian_city_municipality, child.guardian_province],
+    );
+    await connection.query("UPDATE children SET guardian_id = ? WHERE id = ? AND guardian_id IS NULL", [id, child.id]);
+  }
+  const [constraints] = await connection.query(
+    `SELECT constraint_name AS constraintName FROM information_schema.table_constraints
+     WHERE table_schema = ? AND table_name = 'children' AND constraint_name = 'fk_child_guardian_profile'`,
+    [dbConfig.database],
+  );
+  if (constraints.length === 0) {
+    await connection.query("ALTER TABLE children ADD CONSTRAINT fk_child_guardian_profile FOREIGN KEY (guardian_id) REFERENCES guardian_profiles(id) ON DELETE SET NULL");
+  }
+
+  await connection.query("UPDATE users SET name=UPPER(TRIM(name)), designation=UPPER(TRIM(COALESCE(designation,''))), resident_address=UPPER(TRIM(COALESCE(resident_address,'')))");
+  await connection.query("UPDATE children SET first_name=UPPER(TRIM(first_name)), middle_name=UPPER(TRIM(COALESCE(middle_name,''))), last_name=UPPER(TRIM(last_name)), name=UPPER(TRIM(name)), parent_name=UPPER(TRIM(parent_name)), mother_name=UPPER(TRIM(mother_name)), father_name=UPPER(TRIM(father_name)), parent_address=UPPER(TRIM(COALESCE(parent_address,''))), guardian_purok=UPPER(TRIM(COALESCE(guardian_purok,''))), guardian_hacienda=UPPER(TRIM(COALESCE(guardian_hacienda,''))), guardian_street=UPPER(TRIM(COALESCE(guardian_street,''))), guardian_barangay=UPPER(TRIM(COALESCE(guardian_barangay,''))), guardian_city_municipality=UPPER(TRIM(COALESCE(guardian_city_municipality,''))), guardian_province=UPPER(TRIM(COALESCE(guardian_province,''))), assigned_bhw_name=UPPER(TRIM(COALESCE(assigned_bhw_name,''))), allergies=UPPER(TRIM(COALESCE(allergies,'')))");
+  await connection.query("UPDATE guardian_profiles SET name=UPPER(TRIM(name)), mother_name=UPPER(TRIM(COALESCE(mother_name,''))), father_name=UPPER(TRIM(COALESCE(father_name,''))), resident_address=UPPER(TRIM(COALESCE(resident_address,''))), guardian_purok=UPPER(TRIM(COALESCE(guardian_purok,''))), guardian_hacienda=UPPER(TRIM(COALESCE(guardian_hacienda,''))), guardian_street=UPPER(TRIM(COALESCE(guardian_street,''))), guardian_barangay=UPPER(TRIM(COALESCE(guardian_barangay,''))), guardian_city_municipality=UPPER(TRIM(COALESCE(guardian_city_municipality,''))), guardian_province=UPPER(TRIM(COALESCE(guardian_province,'')))");
+  await connection.query("UPDATE meal_entries SET preparation_notes=UPPER(TRIM(COALESCE(preparation_notes,'')))");
+  const [mealRows] = await connection.query("SELECT id, foods FROM meal_entries");
+  for (const meal of mealRows) {
+    const foods = (typeof meal.foods === "string" ? JSON.parse(meal.foods) : meal.foods || []).map((food) => String(food).trim().toUpperCase());
+    await connection.query("UPDATE meal_entries SET foods = ? WHERE id = ?", [JSON.stringify(foods), meal.id]);
+  }
+  await connection.query("UPDATE nutrition_action_plans SET summary=UPPER(TRIM(summary)), target_summary=UPPER(TRIM(target_summary)), bhw_notes=UPPER(TRIM(COALESCE(bhw_notes,'')))");
+  const [planRows] = await connection.query("SELECT child_id, recommendations FROM nutrition_action_plans");
+  for (const plan of planRows) {
+    const recommendations = (typeof plan.recommendations === "string" ? JSON.parse(plan.recommendations) : plan.recommendations || []).map((value) => String(value).trim().toUpperCase());
+    await connection.query("UPDATE nutrition_action_plans SET recommendations = ? WHERE child_id = ?", [JSON.stringify(recommendations), plan.child_id]);
   }
 }
 

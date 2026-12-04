@@ -10,12 +10,14 @@ import {
   type ChildStatus,
   type GrowthRecord,
   type MealEntry,
+  type NutritionRecord,
 } from "@/lib/mockData";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { buildNutritionActionPlan, type ActionPlanRecord, type ActionPlanUpdate } from "@/lib/actionPlan";
 
 type AddChildInput = {
+  guardianId?: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -39,6 +41,7 @@ type AddMealInput = {
   date: string;
   mealType: MealEntry["mealType"];
   foods: string[];
+  preparationNotes?: string;
   calories: number;
   protein: number;
   carbs: number;
@@ -51,6 +54,8 @@ type AddGrowthRecordInput = {
   weight: number;
   height: number;
 };
+
+type AddNutritionRecordInput = Omit<NutritionRecord, "id">;
 
 type DashboardStats = {
   totalChildren: number;
@@ -65,6 +70,7 @@ type DashboardStats = {
 type NutriDataContextType = {
   children: Child[];
   mealEntries: MealEntry[];
+  nutritionRecords: NutritionRecord[];
   growthData: Record<string, GrowthRecord[]>;
   actionPlans: Record<string, ActionPlanRecord & { overdue: boolean }>;
   alerts: Alert[];
@@ -72,6 +78,8 @@ type NutriDataContextType = {
   addChild: (input: AddChildInput) => Promise<void>;
   updateChild: (childId: string, input: AddChildInput) => Promise<void>;
   addMealEntry: (input: AddMealInput) => Promise<void>;
+  addNutritionRecord: (input: AddNutritionRecordInput) => Promise<void>;
+  updateNutritionRecord: (recordId: string, input: AddNutritionRecordInput) => Promise<void>;
   addGrowthRecord: (input: AddGrowthRecordInput) => Promise<void>;
   updateActionPlan: (childId: string, update: ActionPlanUpdate) => Promise<void>;
 };
@@ -79,6 +87,7 @@ type NutriDataContextType = {
 type NutritionResponse = {
   children: Child[];
   mealEntries: MealEntry[];
+  nutritionRecords?: NutritionRecord[];
   growthData: Record<string, GrowthRecord[]>;
   actionPlans?: ActionPlanRecord[];
 };
@@ -153,15 +162,11 @@ function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function getLatestMealDate(entries: MealEntry[]) {
-  if (entries.length === 0) {
-    return new Date().toISOString().slice(0, 10);
-  }
-
-  return [...entries]
-    .map((entry) => entry.date)
-    .sort((a, b) => a.localeCompare(b))
-    .at(-1)!;
+function guardianProfileId(name: string, address: string) {
+  const key = `${normalizeDataEncoding(name)}|${normalizeDataEncoding(address)}`;
+  let hash = 2166136261;
+  for (let index = 0; index < key.length; index += 1) hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
+  return `guardian-${(hash >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 function deriveAlerts(children: Child[], actionPlans: Record<string, ActionPlanRecord & { overdue: boolean }>): Alert[] {
@@ -232,7 +237,8 @@ function deriveAlerts(children: Child[], actionPlans: Record<string, ActionPlanR
 }
 
 function deriveDashboardStats(children: Child[], meals: MealEntry[], alerts: Alert[]): DashboardStats {
-  const latestMealDate = getLatestMealDate(meals);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   return {
     totalChildren: children.length,
@@ -240,23 +246,26 @@ function deriveDashboardStats(children: Child[], meals: MealEntry[], alerts: Ale
     underweightCount: children.filter((child) => child.status === "Underweight").length,
     overweightCount: children.filter((child) => child.status === "Overweight").length,
     stuntedCount: children.filter((child) => child.status === "Stunted").length,
-    mealsLoggedToday: meals.filter((meal) => meal.date === latestMealDate).length,
+    mealsLoggedToday: meals.filter((meal) => meal.date === today).length,
     pendingAlerts: alerts.filter((alert) => !alert.read).length,
   };
 }
 
 export function NutriDataProvider({ children }: { children: ReactNode }) {
   const { staffRole, staffUser, currentUser } = useAuth();
+  const hasSession = Boolean(staffRole || currentUser?.email);
   const [childProfiles, setChildProfiles] = useState<Child[]>([]);
   const [mealEntries, setMealEntries] = useState<MealEntry[]>([]);
+  const [nutritionRecords, setNutritionRecords] = useState<NutritionRecord[]>([]);
   const [growthData, setGrowthData] = useState<Record<string, GrowthRecord[]>>({});
   const [actionPlanRecords, setActionPlanRecords] = useState<Record<string, ActionPlanRecord>>({});
   const [isDemoFallbackActive, setIsDemoFallbackActive] = useState(false);
 
   useEffect(() => {
-    if (!staffRole && !currentUser) {
+    if (!hasSession) {
       setChildProfiles([]);
       setMealEntries([]);
+      setNutritionRecords([]);
       setGrowthData({});
       setActionPlanRecords({});
       setIsDemoFallbackActive(false);
@@ -271,6 +280,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
         if (!isActive) return;
         setChildProfiles(data.children);
         setMealEntries(data.mealEntries);
+        setNutritionRecords(data.nutritionRecords ?? []);
         setGrowthData(data.growthData);
         setActionPlanRecords(Object.fromEntries((data.actionPlans ?? []).map((plan) => [plan.childId, plan])));
         setIsDemoFallbackActive(false);
@@ -279,6 +289,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
         console.error("Nutrition database unavailable.", error);
         setChildProfiles([]);
         setMealEntries([]);
+        setNutritionRecords([]);
         setGrowthData({});
         setIsDemoFallbackActive(true);
       }
@@ -291,7 +302,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       isActive = false;
       window.clearInterval(refreshTimer);
     };
-  }, [staffRole, staffUser?.email, currentUser?.email]);
+  }, [hasSession, staffRole, staffUser?.email, currentUser?.email]);
   const childrenWithCurrentAges = useMemo(
     () =>
       childProfiles.map((child) => {
@@ -352,6 +363,11 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
     return mealEntries.filter((meal) => visibleChildIds.has(meal.childId));
   }, [currentUser, mealEntries, staffRole, visibleChildren]);
 
+  const visibleNutritionRecords = useMemo(() => {
+    const visibleChildIds = new Set(visibleChildren.map((child) => child.id));
+    return nutritionRecords.filter((record) => visibleChildIds.has(record.childId));
+  }, [nutritionRecords, visibleChildren]);
+
   const visibleGrowthData = useMemo(() => {
     if (!staffRole && !currentUser) return {};
     if (staffRole !== "bhw" && !currentUser) {
@@ -379,6 +395,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
     const assignedBhw = getBhwForArea(input.assignedArea);
     const nextChild: Child = {
       id: createId("child"),
+      guardianId: input.guardianId || guardianProfileId(input.parentName || input.motherName, input.address),
       firstName,
       middleName,
       lastName,
@@ -428,6 +445,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
 
     return {
       id: existingChild?.id ?? createId("child"),
+      guardianId: existingChild?.guardianId ?? input.guardianId ?? guardianProfileId(input.parentName || input.motherName, input.address),
       firstName,
       middleName,
       lastName,
@@ -480,6 +498,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       date: input.date,
       mealType: input.mealType,
       foods: input.foods.map(normalizeDataEncoding),
+      preparationNotes: input.preparationNotes ? normalizeDataEncoding(input.preparationNotes) : "",
       calories: input.calories,
       protein: input.protein,
       carbs: input.carbs,
@@ -496,6 +515,38 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       console.error("Unable to save meal to MySQL API.", error);
       throw error;
     }
+  };
+
+  const addNutritionRecord = async (input: AddNutritionRecordInput) => {
+    if (staffRole !== "bhw" && !currentUser) throw new Error("Sign in as a guardian or BHW to add a nutrition record.");
+    const record: NutritionRecord = {
+      ...input,
+      id: createId("nutrition-record"),
+      itemName: normalizeDataEncoding(input.itemName),
+      unit: normalizeDataEncoding(input.unit),
+      notes: input.notes ? normalizeDataEncoding(input.notes) : "",
+    };
+    await apiRequest<{ record: NutritionRecord }>("/api/nutrition-records", {
+      method: "POST",
+      body: JSON.stringify({ record }),
+    });
+    setNutritionRecords((current) => [record, ...current]);
+  };
+
+  const updateNutritionRecord = async (recordId: string, input: AddNutritionRecordInput) => {
+    if (staffRole !== "bhw" && staffRole !== "admin") throw new Error("BHW or Admin access is required to edit vitamin records.");
+    const record: NutritionRecord = {
+      ...input,
+      id: recordId,
+      itemName: normalizeDataEncoding(input.itemName),
+      unit: normalizeDataEncoding(input.unit),
+      notes: input.notes ? normalizeDataEncoding(input.notes) : "",
+    };
+    const result = await apiRequest<{ record: NutritionRecord }>(`/api/nutrition-records/${encodeURIComponent(recordId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ record }),
+    });
+    setNutritionRecords((current) => current.map((item) => item.id === recordId ? result.record : item));
   };
 
   const addGrowthRecord = async (input: AddGrowthRecordInput) => {
@@ -566,6 +617,7 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
       value={{
         children: visibleChildren,
         mealEntries: visibleMealEntries,
+        nutritionRecords: visibleNutritionRecords,
         growthData: visibleGrowthData,
         actionPlans,
         alerts,
@@ -573,6 +625,8 @@ export function NutriDataProvider({ children }: { children: ReactNode }) {
         addChild,
         updateChild,
         addMealEntry,
+        addNutritionRecord,
+        updateNutritionRecord,
         addGrowthRecord,
         updateActionPlan,
       }}

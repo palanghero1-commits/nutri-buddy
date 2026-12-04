@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarCheck, CalendarDays, CheckCircle2, ClipboardList, Ruler, Save, Scale, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CalendarDays, CheckCircle2, ClipboardList, Pill, Ruler, Save, Scale, UtensilsCrossed } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useNutriData } from "@/hooks/useNutriData";
@@ -24,7 +24,7 @@ function statusClass(status: ChildStatus) {
 export default function StaffChildProfile() {
   const { childId } = useParams();
   const { staffRole } = useAuth();
-  const { children, mealEntries, growthData, actionPlans, updateActionPlan } = useNutriData();
+  const { children, mealEntries, nutritionRecords, growthData, actionPlans, updateActionPlan } = useNutriData();
   const child = children.find((item) => item.id === childId);
   const basePath = staffRole === "bhw" ? "/bhw/children" : "/admin/children";
   const actionPlan = child ? actionPlans[child.id] : undefined;
@@ -44,6 +44,7 @@ export default function StaffChildProfile() {
     return { type: "growth" as const, date: record.date, weight: record.weight, height: record.height, bmi, status };
   });
   const mealEvents = mealEntries.filter((meal) => meal.childId === child.id).map((meal) => ({ type: "meal" as const, ...meal }));
+  const vitaminHistory = nutritionRecords.filter((record) => record.childId === child.id && record.kind === "vitamin").sort((a, b) => b.date.localeCompare(a.date));
   const events = [...growthEvents, ...mealEvents].sort((a, b) => normaliseDate(b.date).localeCompare(normaliseDate(a.date)));
   const chronologicalGrowth = [...growthEvents].sort((a, b) => normaliseDate(a.date).localeCompare(normaliseDate(b.date)));
 
@@ -86,5 +87,7 @@ export default function StaffChildProfile() {
       const statusChanged = event.type === "growth" && (!priorGrowth || priorGrowth.status !== event.status);
       return <div key={event.type === "growth" ? `growth-${event.date}-${index}` : event.id} className="relative"><span className={`absolute -left-[31px] top-1 flex h-5 w-5 items-center justify-center rounded-full ${event.type === "growth" ? "bg-primary text-primary-foreground" : "bg-sage text-sage-deep"}`}>{event.type === "growth" ? <Scale className="h-3 w-3" /> : <UtensilsCrossed className="h-3 w-3" />}</span><div className="rounded-lg bg-muted/60 p-4"><div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><p className="font-medium">{event.type === "growth" ? "Growth measurement recorded" : `${event.mealType} meal logged`}</p><p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />{event.date}</p></div>{event.type === "growth" && <span className={`w-fit rounded-full px-2.5 py-1 text-xs font-medium ${statusClass(event.status)}`}>{event.status}</span>}</div>{event.type === "growth" ? <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-md bg-background p-3 text-sm"><Scale className="mb-1 h-4 w-4 text-muted-foreground" />{event.weight} kg</div><div className="rounded-md bg-background p-3 text-sm"><Ruler className="mb-1 h-4 w-4 text-muted-foreground" />{event.height} cm</div><div className="rounded-md bg-background p-3 text-sm"><p className="mb-1 text-xs text-muted-foreground">BMI</p>{event.bmi}</div></div> : <><div className="mt-3 flex flex-wrap gap-1.5">{event.foods.map((food) => <span key={food} className="rounded-full bg-background px-2 py-0.5 text-xs text-muted-foreground">{food}</span>)}</div><p className="mt-3 text-xs text-muted-foreground">Protein {event.protein}g · Carbs {event.carbs}g · Fat {event.fat}g</p></>}{statusChanged && <p className="mt-3 text-xs font-medium text-muted-foreground">{priorGrowth ? `Status changed from ${priorGrowth.status} to ${event.status}.` : `Initial recorded status: ${event.status}.`}</p>}</div></div>;
     })}</div>}</div>
+
+    <section className="stat-card mt-6 section-enter stagger-3"><div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">Vitamin History</h2><p className="mt-1 text-sm text-muted-foreground">{vitaminHistory.length} vitamin record{vitaminHistory.length === 1 ? "" : "s"} for this child.</p></div><Pill className="h-5 w-5 text-[#7654b5]" /></div>{vitaminHistory.length === 0 ? <p className="mt-4 rounded-lg border border-dashed border-border bg-muted/50 p-4 text-sm text-muted-foreground">No vitamins have been recorded yet.</p> : <div className="mt-4 grid gap-3 sm:grid-cols-2">{vitaminHistory.map((record) => <article key={record.id} className="rounded-lg bg-muted/60 p-4"><div className="flex items-start justify-between gap-3"><p className="font-semibold">{record.itemName}</p><time className="shrink-0 text-xs text-muted-foreground">{record.date}</time></div><p className="mt-2 text-sm text-muted-foreground">{record.amount} {record.unit}</p>{record.notes && <p className="mt-2 text-xs text-muted-foreground">{record.notes}</p>}</article>)}</div>}</section>
   </div>;
 }

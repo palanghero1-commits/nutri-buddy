@@ -1,4 +1,4 @@
-import { Activity, CalendarDays, HeartPulse, Ruler, Scale, Salad, ShieldCheck, TrendingUp } from "lucide-react";
+import { Activity, CalendarDays, HeartPulse, Pill, Ruler, Scale, Salad, ShieldCheck, TrendingUp } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -7,16 +7,16 @@ import { useNutriData } from "@/hooks/useNutriData";
 import { formatChildAge } from "@/lib/mockData";
 
 const statusClass: Record<string, string> = {
-  Normal: "bg-sage text-sage-deep",
-  Underweight: "bg-peach text-warning-foreground",
-  Overweight: "bg-coral-light text-coral",
+  Normal: "bg-[#eaf8f3] text-[#328866]",
+  Underweight: "bg-[#fff5df] text-[#a77514]",
+  Overweight: "bg-[#fff0e9] text-[#bd653b]",
   Stunted: "bg-destructive/10 text-destructive",
 };
 
 export default function UserChildProfile() {
   const { childId } = useParams();
   const { currentUser } = useAuth();
-  const { children, mealEntries, growthData } = useNutriData();
+  const { children, mealEntries, nutritionRecords, growthData } = useNutriData();
 
   const child = children.find((item) => item.id === childId);
 
@@ -27,21 +27,22 @@ export default function UserChildProfile() {
   const childAge = child.ageDisplay || formatChildAge(child.birthDate) || `${child.age} years old`;
   const childGrowth = [...(growthData[child.id] ?? [])].sort((a, b) => a.date.localeCompare(b.date));
   const childMeals = mealEntries.filter((meal) => meal.childId === child.id).slice(0, 6);
+  const vitaminHistory = nutritionRecords.filter((record) => record.childId === child.id && record.kind === "vitamin").sort((a, b) => b.date.localeCompare(a.date));
   const latestGrowth = childGrowth.at(-1);
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:py-9">
+    <div className="min-h-screen bg-[#f3f7fc]">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <section className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-          <div className="section-enter rounded-xl border border-border/70 bg-card p-5 shadow-sm sm:p-7">
+          <div className="section-enter rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)] sm:p-7">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-sage text-2xl font-bold text-sage-deep">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#edf4ff] text-2xl font-bold text-[#2866ba] ring-1 ring-[#dce9fb]">
                 {child.avatar}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-muted-foreground">Child Profile</p>
-                <h1 className="mt-1 text-3xl font-bold leading-tight text-foreground">{child.name}</h1>
-                <p className="mt-2 text-sm text-muted-foreground">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4b83d2]">Child profile</p>
+                <h1 className="mt-1 text-3xl font-bold leading-tight text-[#172b4d]">{child.name}</h1>
+                <p className="mt-2 text-sm text-[#8291a8]">
                   {childAge} - {child.gender}
                 </p>
                 <span className={`mt-3 inline-flex w-fit rounded-full px-3 py-1 text-xs font-medium ${statusClass[child.status]}`}>
@@ -51,25 +52,25 @@ export default function UserChildProfile() {
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-muted/60 p-4">
-                <Scale className="h-4 w-4 text-muted-foreground" />
-                <p className="mt-2 text-2xl font-bold text-foreground">{child.weight}</p>
-                <p className="text-xs text-muted-foreground">Weight (kg)</p>
+              <div className="rounded-xl bg-[#f4f8fc] p-4">
+                <Scale className="h-4 w-4 text-[#4b83d2]" />
+                <p className="mt-2 text-2xl font-bold text-[#172b4d]">{child.weight}</p>
+                <p className="text-xs text-[#8291a8]">Weight (kg)</p>
               </div>
-              <div className="rounded-lg bg-muted/60 p-4">
-                <Ruler className="h-4 w-4 text-muted-foreground" />
-                <p className="mt-2 text-2xl font-bold text-foreground">{child.height}</p>
-                <p className="text-xs text-muted-foreground">Height (cm)</p>
+              <div className="rounded-xl bg-[#f4f8fc] p-4">
+                <Ruler className="h-4 w-4 text-[#4b83d2]" />
+                <p className="mt-2 text-2xl font-bold text-[#172b4d]">{child.height}</p>
+                <p className="text-xs text-[#8291a8]">Height (cm)</p>
               </div>
-              <div className="rounded-lg bg-muted/60 p-4">
-                <Activity className="h-4 w-4 text-muted-foreground" />
-                <p className="mt-2 text-2xl font-bold text-foreground">{child.bmi}</p>
-                <p className="text-xs text-muted-foreground">BMI</p>
+              <div className="rounded-xl bg-[#f4f8fc] p-4">
+                <Activity className="h-4 w-4 text-[#399b79]" />
+                <p className="mt-2 text-2xl font-bold text-[#172b4d]">{child.bmi}</p>
+                <p className="text-xs text-[#8291a8]">BMI</p>
               </div>
             </div>
           </div>
 
-          <div className="section-enter stagger-1 rounded-[22px] border border-[#e1eaf8] bg-white p-5 shadow-[0_8px_24px_rgba(68,116,177,0.06)]">
+          <div className="section-enter stagger-1 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Profile Details</h2>
@@ -99,7 +100,7 @@ export default function UserChildProfile() {
         </section>
 
         <section className="mt-5 grid gap-5 lg:grid-cols-2">
-          <div className="section-enter stagger-2 rounded-[22px] border border-[#e1eaf8] bg-white p-5 shadow-[0_8px_24px_rgba(68,116,177,0.06)]">
+          <div className="section-enter stagger-2 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Care Assignment</h2>
@@ -115,7 +116,7 @@ export default function UserChildProfile() {
             </dl>
           </div>
 
-          <div className="section-enter stagger-2 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+          <div className="section-enter stagger-2 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Allergies</h2>
@@ -130,7 +131,7 @@ export default function UserChildProfile() {
         </section>
 
         <section className="mt-5 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="section-enter stagger-2 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+          <div className="section-enter stagger-2 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Growth History</h2>
@@ -160,7 +161,7 @@ export default function UserChildProfile() {
             </div>
           </div>
 
-          <div className="section-enter stagger-3 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+          <div className="section-enter stagger-3 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-foreground">Recent Meals</h2>
@@ -193,6 +194,8 @@ export default function UserChildProfile() {
             </Button>
           </div>
         </section>
+
+        <section className="mt-5 rounded-2xl border border-[#e3ebf5] bg-white p-5 shadow-[0_8px_24px_rgba(52,83,124,0.05)]"><div className="flex items-center justify-between gap-3"><div><h2 className="font-bold text-[#172b4d]">Vitamin history</h2><p className="mt-1 text-sm text-[#8291a8]">{vitaminHistory.length} vitamin record{vitaminHistory.length === 1 ? "" : "s"} for this child.</p></div><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#f2edff] text-[#7654b5]"><Pill className="h-5 w-5" /></span></div>{vitaminHistory.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-[#dce6f2] bg-[#f8fbff] p-4 text-sm text-[#8291a8]">No vitamins have been recorded yet.</p> : <div className="mt-4 grid gap-3 sm:grid-cols-2">{vitaminHistory.map((record) => <article key={record.id} className="rounded-xl border border-[#e8eef6] bg-[#fbfdff] p-4"><div className="flex items-start justify-between gap-3"><p className="font-semibold text-[#263c5c]">{record.itemName}</p><time className="shrink-0 text-xs text-[#8291a8]">{record.date}</time></div><p className="mt-2 text-sm text-[#6f819c]">{record.amount} {record.unit}</p>{record.notes && <p className="mt-2 text-xs text-[#8291a8]">{record.notes}</p>}</article>)}</div>}</section>
       </main>
     </div>
   );

@@ -5,8 +5,8 @@ import {
   Baby,
   CalendarDays,
   ChevronRight,
-  Heart,
   Plus,
+  Pill,
   Salad,
   ShieldCheck,
   Sparkles,
@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import type { Child, GrowthRecord, MealEntry } from "@/lib/mockData";
 
-type DashboardDialog = "child" | "meal" | "growth";
+type DashboardDialog = "child" | "meal" | "growth" | "vitamin";
 type GrowthMetric = "height" | "weight" | "bmi";
 
 type Props = {
@@ -64,7 +64,6 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
   const currentMonth = new Date().toISOString().slice(0, 7);
   const mealsThisWeek = visibleMeals.filter((meal) => Date.now() - new Date(`${meal.date}T12:00:00`).getTime() <= 7 * 24 * 60 * 60 * 1000).length;
   const growthThisMonth = Object.entries(growthData).filter(([childId]) => childIds.has(childId)).flatMap(([, records]) => records).filter((record) => record.date.startsWith(currentMonth)).length;
-  const healthStatus = children.length === 0 ? "No data" : children.some((child) => child.status !== "Normal") ? "Review needed" : "Good";
 
   const chartSeries = useMemo(() => children.slice(0, 3).map((child, index) => ({
     child,
@@ -77,7 +76,7 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
 
   return (
     <div className="min-h-screen bg-[#f4f8ff] text-[#142650]">
-      <div className="space-y-5 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-[1680px] space-y-5 p-4 sm:p-6 lg:p-8">
         {currentUser?.verificationStatus === "pending" ? (
           <div className="flex items-start gap-3 rounded-2xl border border-[#f5df92] bg-[#fffbea] px-4 py-3 text-sm text-[#536887] shadow-sm">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#d9aa18]" />
@@ -88,11 +87,13 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
         ) : null}
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,0.9fr)]">
-          <section className="relative min-h-[250px] overflow-hidden rounded-[24px] bg-[#e8f6fc] p-6 shadow-[0_10px_30px_rgba(68,116,177,0.1)] sm:min-h-[270px] sm:p-8">
+          <section className="relative isolate min-h-[250px] overflow-hidden rounded-[26px] bg-gradient-to-br from-[#172b4d] via-[#21416c] to-[#2866ba] p-6 text-white shadow-[0_16px_36px_rgba(32,63,108,0.18)] sm:min-h-[270px] sm:p-8">
+            <div className="absolute -right-20 -top-24 -z-10 h-72 w-72 rounded-full bg-[#6ad0b1]/20 blur-2xl" />
+            <div className="absolute bottom-[-150px] right-[18%] -z-10 h-72 w-72 rounded-full bg-[#91b8f1]/20 blur-2xl" />
             <div className="max-w-lg">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/75 px-3 py-1 text-xs font-semibold text-[#3970a5]"><Sparkles className="h-3.5 w-3.5" /> Child nutrition tracker</div>
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1 text-xs font-semibold text-[#c6e9e0]"><Sparkles className="h-3.5 w-3.5" /> Family wellness overview</div>
               <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Welcome back, {currentUser?.name.split(" ")[0] ?? "there"}! <span aria-hidden="true">👋</span></h1>
-              <p className="mt-4 max-w-md text-base leading-7 text-[#48658f]">Track your child&apos;s nutrition, meals, and growth — for a healthier tomorrow.</p>
+              <p className="mt-4 max-w-md text-base leading-7 text-white/70">A simple view of your children&apos;s meals, nutrition, and growth.</p>
             </div>
           </section>
 
@@ -102,6 +103,7 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
               {[
                 { key: "child" as const, icon: Plus, title: "Add Child", text: "Register a new child profile", tone: "bg-[#eef5ff] text-[#347be7]" },
                 { key: "growth" as const, icon: TrendingUp, title: "Update Growth", text: "Add height & weight measurements", tone: "bg-[#f5f0ff] text-[#8965df]" },
+                { key: "vitamin" as const, icon: Pill, title: "Record Vitamin", text: "Track a vitamin given", tone: "bg-[#f0eaff] text-[#7654b5]" },
               ].map((action) => (
                 <button key={action.key} type="button" onClick={() => onOpenDialog(action.key)} disabled={action.key !== "child" && children.length === 0} className={`group flex min-h-[148px] flex-col items-center justify-start rounded-2xl p-3 text-center transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 sm:p-4 ${action.tone}`}>
                   <span className="mx-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 shadow-sm"><action.icon className="h-5 w-5" /></span>
@@ -113,16 +115,15 @@ export default function GuardianDashboardOverview({ currentUser, children, mealE
           </section>
         </div>
 
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {[
             { label: "Total Children", value: children.length, note: "Active profiles", icon: Baby, tone: "bg-[#edf5ff] text-[#347be7]", action: () => children[0] ? navigate(`/user/children/${children[0].id}`) : onOpenDialog("child") },
             { label: "Meals Logged", value: mealsThisWeek, note: "This week", icon: Salad, tone: "bg-[#effbf5] text-[#2da473]" },
             { label: "Growth Updates", value: growthThisMonth, note: "This month", icon: TrendingUp, tone: "bg-[#f4efff] text-[#8663de]" },
-            { label: "Health Status", value: healthStatus, note: children.length ? "Based on latest records" : "Add a child to begin", icon: Heart, tone: "bg-[#fff5e9] text-[#dd751d]", action: () => onOpenDialog(children.length ? "growth" : "child") },
           ].map((stat) => {
             const content = <>
               <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${stat.tone}`}><stat.icon className="h-6 w-6" /></div>
-              <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-[#7890b6]">{stat.label}</p><p className={`mt-1 font-bold leading-tight ${stat.label === "Health Status" ? "text-lg sm:text-xl" : "text-2xl"}`}>{stat.value}</p><p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#7990b5]">{stat.note}</p></div>
+              <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-[#7890b6]">{stat.label}</p><p className="mt-1 text-2xl font-bold leading-tight">{stat.value}</p><p className="mt-0.5 line-clamp-2 text-xs leading-4 text-[#7990b5]">{stat.note}</p></div>
               {stat.action && <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#8aa4cb]" />}
             </>;
             const className = "flex items-center gap-4 rounded-[20px] border border-[#e1eaf8] bg-white p-5 text-left shadow-[0_8px_24px_rgba(68,116,177,0.06)]";

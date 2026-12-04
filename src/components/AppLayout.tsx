@@ -1,31 +1,75 @@
-import { ReactNode } from "react";
-import { ChevronDown, Leaf, Menu } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown, Leaf, LogOut, Menu, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import AppSidebar, { MobileSidebarContent } from "./AppSidebar";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { AdminSidebarContent, BhwSidebarContent } from "./AppSidebar";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
 import NotificationCenter from "@/components/NotificationCenter";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-  const isMobile = useIsMobile();
-  const { staffRole, staffUser } = useAuth();
+  const { staffRole, staffUser, logout } = useAuth();
   const navigate = useNavigate();
-  const portalLabel = staffRole === "bhw" ? "BHW Portal" : "Admin Portal";
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isBhw = staffRole === "bhw";
+  const portalLabel = isBhw ? "BHW Portal" : "Admin Portal";
+  const profilePath = isBhw ? "/bhw/profile" : null;
+
+  const handleLogout = () => {
+    logout();
+    navigate("/");
+  };
 
   return (
-    <div className="min-h-screen bg-[#f4f8ff]">
-      <AppSidebar />
-      <main className="transition-all duration-300 md:ml-[240px]">
-        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-4 border-b border-[#dfe9f8] bg-white/90 px-4 py-3 backdrop-blur sm:px-7">
+    <div className={`min-h-screen ${isBhw ? "bhw-app" : "admin-app"} bg-[#f3f7fc]`}>
+      <main className="min-h-screen">
+        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-[#e3ebf5] bg-white/90 px-4 py-3 shadow-[0_4px_18px_rgba(42,67,103,0.035)] backdrop-blur-xl sm:gap-4 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            {isMobile && <Sheet><SheetTrigger asChild><button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#dce7f7] bg-white text-[#142650]"><Menu className="h-5 w-5" /><span className="sr-only">Open navigation</span></button></SheetTrigger><SheetContent side="left" className="w-[280px] p-0"><MobileSidebarContent /></SheetContent></Sheet>}
-            <div className="flex items-center gap-2.5 md:hidden"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary"><Leaf className="h-5 w-5 text-primary-foreground" /></div><div><p className="text-base font-bold text-[#142650]">Nutri-Track</p><p className="text-[11px] text-[#7990b5]">Child Nutrition Tracker</p></div></div>
-            <div className="hidden md:block"><p className="text-sm font-semibold text-[#7990b5]">{portalLabel}</p><p className="text-xs text-[#9aacC7]">Child Nutrition Tracker</p></div>
+            <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
+              <SheetTrigger asChild>
+                <button type="button" aria-label={`Open ${isBhw ? "BHW" : "admin"} navigation`} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e0e9f4] bg-white text-[#476385] shadow-sm transition hover:border-[#cbdcf1] hover:bg-[#f5f8fc] hover:text-[#2866ba] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6a9be4]">
+                  <Menu className="h-5 w-5" />
+                </button>
+              </SheetTrigger>
+              <SheetContent side="left" className={`${isBhw ? "bhw-dialog" : "admin-dialog"} w-[240px] border-0 bg-[#172b4d] p-0 text-white sm:max-w-[240px]`}>
+                <SheetTitle className="sr-only">{portalLabel} navigation</SheetTitle>
+                <SheetDescription className="sr-only">Navigate between {portalLabel} pages.</SheetDescription>
+                {isBhw
+                  ? <BhwSidebarContent onNavigate={() => setSidebarOpen(false)} />
+                  : <AdminSidebarContent onNavigate={() => setSidebarOpen(false)} />}
+              </SheetContent>
+            </Sheet>
+
+            <div className="flex min-w-0 items-center gap-2.5 md:hidden">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2866ba]"><Leaf className="h-5 w-5 text-white" /></div>
+              <div className="min-w-0"><p className="truncate text-sm font-bold text-[#142650]">Nutri-Track</p><p className="text-[10px] text-[#8291a8]">{portalLabel}</p></div>
+            </div>
+            <div className="hidden md:block"><p className="text-xs font-semibold text-[#536783]">{portalLabel}</p><p className="text-[10px] text-[#8291a8]">Child Nutrition Tracker</p></div>
           </div>
-          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+
+          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
             <NotificationCenter />
-            <button type="button" onClick={() => staffRole === "bhw" && navigate("/bhw/profile")} className="flex items-center gap-2 rounded-full p-1 text-left hover:bg-[#eef5ff]"><div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f5bb9d] to-[#8a5b4e] text-xs font-bold text-white">{(staffUser?.name || "Staff").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</div><span className="hidden max-w-32 truncate text-sm font-semibold text-[#142650] sm:block">{staffUser?.name || "Staff"}</span><ChevronDown className="h-4 w-4 text-[#7f91b1]" /></button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label="Open account menu" className="flex items-center gap-2 rounded-full border border-transparent p-1.5 text-left transition hover:border-[#e5ecf5] hover:bg-[#f5f8fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6a9be4]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e8f1ff] text-xs font-bold text-[#2866ba] ring-1 ring-[#d7e6fb]">{(staffUser?.name || "Staff").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
+                  <span className="hidden max-w-32 truncate text-xs font-semibold text-[#314765] sm:block">{staffUser?.name || "Staff"}</span>
+                  <ChevronDown className="hidden h-4 w-4 text-[#8291a8] sm:block" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={`${isBhw ? "bhw-dialog" : "admin-dialog"} w-60 rounded-xl border-[#e3ebf5] p-1.5 shadow-lg`}>
+                <DropdownMenuLabel className="px-2 py-2 font-normal">
+                  <span className="block truncate text-xs font-semibold text-[#263c5c]">{staffUser?.name || (isBhw ? "BHW" : "Admin")}</span>
+                  <span className="mt-0.5 block truncate text-[10px] text-[#8291a8]">{staffUser?.email}</span>
+                </DropdownMenuLabel>
+                {profilePath && <>
+                  <DropdownMenuSeparator className="bg-[#edf2f8]" />
+                  <DropdownMenuItem onSelect={() => navigate(profilePath)} className="cursor-pointer gap-2 rounded-lg text-xs text-[#536783] focus:bg-[#f2f7fc]"><UserRound className="h-4 w-4" />Account profile</DropdownMenuItem>
+                </>}
+                <DropdownMenuSeparator className="bg-[#edf2f8]" />
+                <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer gap-2 rounded-lg text-xs text-[#536783] focus:bg-[#f2f7fc]"><LogOut className="h-4 w-4" />Log out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">

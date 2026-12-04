@@ -46,6 +46,7 @@ export function getBhwForAddress(address: Pick<GuardianAddress, "purok" | "hacie
 
 export interface Child {
   id: string;
+  guardianId?: string;
   firstName: string;
   middleName?: string;
   lastName: string;
@@ -115,10 +116,24 @@ export interface MealEntry {
   date: string;
   mealType: "Breakfast" | "Lunch" | "Dinner" | "Snack";
   foods: string[];
+  preparationNotes?: string;
   calories: number;
   protein: number;
   carbs: number;
   fat: number;
+}
+
+export type NutritionRecordKind = "vitamin" | "additional_food";
+
+export interface NutritionRecord {
+  id: string;
+  childId: string;
+  date: string;
+  kind: NutritionRecordKind;
+  itemName: string;
+  amount: number;
+  unit: string;
+  notes?: string;
 }
 
 export interface GrowthRecord {

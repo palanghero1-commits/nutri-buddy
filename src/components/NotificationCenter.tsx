@@ -38,6 +38,7 @@ export default function NotificationCenter() {
   const { alerts } = useNutriData();
   const navigate = useNavigate();
   const email = currentUser?.email || staffUser?.email || "anonymous";
+  const currentUserEmail = currentUser?.email;
   const storageKey = `nutri-notifications-read:${email.toLowerCase()}`;
   const [readIds, setReadIds] = useState<string[]>(() => readStoredIds(storageKey));
   const [pendingGuardians, setPendingGuardians] = useState<GuardianSummary[]>([]);
@@ -65,11 +66,11 @@ export default function NotificationCenter() {
   }, [staffRole, staffUser?.email]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUserEmail) return;
     void refreshCurrentUser();
     const timer = window.setInterval(() => { void refreshCurrentUser(); }, 30_000);
     return () => window.clearInterval(timer);
-  }, [currentUser?.email, refreshCurrentUser]);
+  }, [currentUserEmail, refreshCurrentUser]);
 
   const items = useMemo(() => {
     const result: NotificationItem[] = alerts

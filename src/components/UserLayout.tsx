@@ -1,10 +1,10 @@
-import { ReactNode } from "react";
-import { ChevronDown, Leaf, Menu } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown, Leaf, LogOut, Menu, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import UserSidebar, { MobileUserSidebarContent } from "./UserSidebar";
+import { MobileUserSidebarContent } from "./UserSidebar";
 import NotificationCenter from "@/components/NotificationCenter";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
 
 function initials(name: string) {
@@ -12,30 +12,64 @@ function initials(name: string) {
 }
 
 export default function UserLayout({ children }: { children: ReactNode }) {
-  const isMobile = useIsMobile();
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate("/");
+  };
 
   return (
-    <div className="min-h-screen bg-background">
-      <UserSidebar />
-      <main className="transition-all duration-300 md:ml-[240px]">
-        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            {isMobile && <Sheet><SheetTrigger asChild><button type="button" aria-label="Open navigation" className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-muted"><Menu className="h-5 w-5" /></button></SheetTrigger><SheetContent side="left" className="w-[280px] p-0"><MobileUserSidebarContent /></SheetContent></Sheet>}
-            <div className="flex min-w-0 items-center gap-2.5"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary"><Leaf className="h-5 w-5 text-primary-foreground" /></div><div><p className="truncate text-base font-bold text-foreground">Nutri-Track</p><p className="text-xs text-muted-foreground">Guardian Portal</p></div></div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <NotificationCenter />
-            <button type="button" onClick={() => navigate("/user/profile")} className="flex items-center gap-2 rounded-full p-1 text-left transition hover:bg-muted">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f5bb9d] to-[#8a5b4e] text-xs font-bold text-white">{initials(currentUser?.name || "Guardian")}</span>
-              <span className="hidden max-w-32 truncate text-sm font-semibold text-foreground sm:block">{currentUser?.name || "Guardian"}</span>
-              <ChevronDown className="hidden h-4 w-4 text-muted-foreground sm:block" />
-            </button>
-          </div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
+      <div className="guardian-app min-h-screen bg-[#f3f7fc] text-[#172b4d]">
+        <main className="min-h-screen">
+          <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-4 border-b border-[#e5ecf5]/90 bg-white/90 px-4 py-3 shadow-[0_4px_18px_rgba(42,67,103,0.035)] backdrop-blur-xl sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <SheetTrigger asChild>
+                <button type="button" aria-label="Open navigation" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e0e9f4] bg-white text-[#476385] shadow-sm transition hover:border-[#cbdcf1] hover:bg-[#f5f8fc] hover:text-[#2866ba] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6a9be4]">
+                  <Menu className="h-5 w-5" />
+                </button>
+              </SheetTrigger>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2866ba] shadow-sm shadow-[#2866ba]/20"><Leaf className="h-5 w-5 text-white" /></div>
+                <div><p className="truncate text-sm font-bold text-[#172b4d]">Nutri-Track</p><p className="text-[10px] text-[#8291a8]">Guardian portal</p></div>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+              <NotificationCenter />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="Open account menu" className="flex items-center gap-2 rounded-full border border-transparent p-1.5 text-left transition hover:border-[#e5ecf5] hover:bg-[#f5f8fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6a9be4]">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e8f1ff] text-xs font-bold text-[#2866ba] ring-1 ring-[#d7e6fb]">{initials(currentUser?.name || "Guardian")}</span>
+                    <span className="hidden max-w-32 truncate text-xs font-semibold text-[#314765] sm:block">{currentUser?.name || "Guardian"}</span>
+                    <ChevronDown className="hidden h-4 w-4 text-[#8291a8] sm:block" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="guardian-dialog w-60 rounded-xl border-[#e3ebf5] p-1.5 shadow-lg">
+                  <DropdownMenuLabel className="px-2 py-2 font-normal">
+                    <span className="block truncate text-xs font-semibold text-[#263c5c]">{currentUser?.name || "Guardian"}</span>
+                    <span className="mt-0.5 block truncate text-[10px] text-[#8291a8]">{currentUser?.email}</span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator className="bg-[#edf2f8]" />
+                  <DropdownMenuItem onSelect={() => navigate("/user/profile")} className="cursor-pointer gap-2 rounded-lg text-xs text-[#536783] focus:bg-[#f2f7fc]">
+                    <UserRound className="h-4 w-4" />Account profile
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer gap-2 rounded-lg text-xs text-[#536783] focus:bg-[#f2f7fc]">
+                    <LogOut className="h-4 w-4" />Log out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </header>
+          {children}
+        </main>
+
+        <SheetContent side="left" className="w-[240px] border-0 bg-[#172b4d] p-0 text-white sm:max-w-[240px]">
+          <MobileUserSidebarContent onNavigate={() => setSidebarOpen(false)} />
+        </SheetContent>
+      </div>
+    </Sheet>
   );
 }

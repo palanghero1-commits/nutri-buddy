@@ -121,3 +121,122 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.7; }
 }
+/* User-entered free text is displayed using the same uppercase encoding that
+   the API persists. Credentials, emails, dates and numeric fields keep their
+   native presentation. */
+input:not([type="email"]):not([type="password"]):not([type="date"]):not([type="number"]),
+textarea {
+  text-transform: uppercase;
+}
+
+.guardian-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])),
+.guardian-app .guardian-form textarea,
+.guardian-app .guardian-form select,
+.bhw-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])),
+.bhw-app .guardian-form textarea,
+.bhw-app .guardian-form select {
+  border-color: #dce6f2;
+  border-radius: 0.75rem;
+  color: #172b4d;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.admin-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])),
+.admin-app .guardian-form textarea,
+.admin-app .guardian-form select {
+  border-color: #dce6f2;
+  border-radius: 0.75rem;
+  color: #172b4d;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.admin-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])):focus,
+.admin-app .guardian-form textarea:focus,
+.admin-app .guardian-form select:focus {
+  border-color: #6a9be4;
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(75 131 210 / 10%);
+}
+
+.guardian-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])):focus,
+.guardian-app .guardian-form textarea:focus,
+.guardian-app .guardian-form select:focus,
+.bhw-app .guardian-form input:where(:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"])):focus,
+.bhw-app .guardian-form textarea:focus,
+.bhw-app .guardian-form select:focus {
+  border-color: #6a9be4;
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(75 131 210 / 10%);
+}
+
+.guardian-app :is(.text-xs),
+.guardian-dialog :is(.text-xs),
+.bhw-app :is(.text-xs),
+.bhw-dialog :is(.text-xs),
+.admin-app :is(.text-xs),
+.admin-dialog :is(.text-xs) {
+  font-size: 0.625rem;
+}
+
+.guardian-app :is(.text-sm),
+.guardian-dialog :is(.text-sm),
+.bhw-app :is(.text-sm),
+.bhw-dialog :is(.text-sm),
+.admin-app :is(.text-sm),
+.admin-dialog :is(.text-sm) {
+  font-size: 0.75rem;
+}
+
+.guardian-app :is(.text-base),
+.guardian-dialog :is(.text-base),
+.bhw-app :is(.text-base),
+.bhw-dialog :is(.text-base),
+.admin-app :is(.text-base),
+.admin-dialog :is(.text-base) {
+  font-size: 0.875rem;
+}
+
+.guardian-app :is(.text-lg),
+.guardian-dialog :is(.text-lg),
+.bhw-app :is(.text-lg),
+.bhw-dialog :is(.text-lg),
+.admin-app :is(.text-lg),
+.admin-dialog :is(.text-lg) {
+  font-size: 1rem;
+}
+
+.guardian-app :is(.text-xl),
+.guardian-dialog :is(.text-xl),
+.bhw-app :is(.text-xl),
+.bhw-dialog :is(.text-xl),
+.admin-app :is(.text-xl),
+.admin-dialog :is(.text-xl) {
+  font-size: 1.0625rem;
+}
+
+.guardian-app :is(.text-2xl),
+.guardian-dialog :is(.text-2xl),
+.bhw-app :is(.text-2xl),
+.bhw-dialog :is(.text-2xl),
+.admin-app :is(.text-2xl),
+.admin-dialog :is(.text-2xl) {
+  font-size: 1.2rem;
+}
+
+.guardian-app :is(.text-3xl),
+.guardian-dialog :is(.text-3xl),
+.bhw-app :is(.text-3xl),
+.bhw-dialog :is(.text-3xl),
+.admin-app :is(.text-3xl),
+.admin-dialog :is(.text-3xl) {
+  font-size: 1.5rem;
+}
+
+.guardian-app :is(.text-4xl),
+.guardian-dialog :is(.text-4xl),
+.bhw-app :is(.text-4xl),
+.bhw-dialog :is(.text-4xl),
+.admin-app :is(.text-4xl),
+.admin-dialog :is(.text-4xl) {
+  font-size: 1.75rem;
+}

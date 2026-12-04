@@ -3,12 +3,41 @@ import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
 import { createDbPool, dbConfig, ensureDatabaseSchema, hashPassword, seedDefaultUsers } from "./scripts/db-utils.mjs";
 import { createSessionToken, isPublicApiRequest, readSession, sessionHasRole } from "./server-auth.mjs";
 
 const port = Number(process.env.API_PORT || process.env.PORT || 3001);
 const rootDir = dirname(fileURLToPath(import.meta.url));
 const distDir = join(rootDir, "dist");
+const upperText = (value) => String(value ?? "").trim().toUpperCase();
+function normalizeChildText(child) {
+  if (!child) return child;
+  for (const key of ["firstName", "middleName", "lastName", "parentName", "motherName", "fatherName", "address", "allergies", "assignedBhwName"]) {
+    if (typeof child[key] === "string") child[key] = upperText(child[key]);
+  }
+  if (child.guardianAddress) for (const key of ["purok", "hacienda", "street", "barangay", "cityMunicipality", "province"]) child.guardianAddress[key] = upperText(child.guardianAddress[key]);
+  child.name = [child.firstName, child.middleName, child.lastName].filter(Boolean).join(" ");
+  child.guardianId ||= `guardian-${randomUUID()}`;
+  return child;
+}
+function guardianProfileRow(child) {
+  return {
+    id: child.guardianId,
+    linked_user_email: child.createdByEmail || null,
+    name: child.parentName || child.motherName || "GUARDIAN NOT RECORDED",
+    guardian_type: child.guardianType || null,
+    mother_name: child.motherName || null,
+    father_name: child.fatherName || null,
+    resident_address: child.address || null,
+    guardian_purok: child.guardianAddress?.purok || null,
+    guardian_hacienda: child.guardianAddress?.hacienda || null,
+    guardian_street: child.guardianAddress?.street || null,
+    guardian_barangay: child.guardianAddress?.barangay || null,
+    guardian_city_municipality: child.guardianAddress?.cityMunicipality || null,
+    guardian_province: child.guardianAddress?.province || null,
+  };
+}
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
@@ -104,6 +133,7 @@ const memoryStore = {
     carbs: meal[7],
     fat: meal[8],
   })),
+  nutritionRecords: [],
   growthData: seedGrowth.reduce((records, growth) => {
     const [childId, date, weight, height] = growth;
     records[childId] = records[childId] || [];
@@ -112,6 +142,21 @@ const memoryStore = {
   }, {}),
   actionPlans: {},
 };
+
+memoryStore.guardianProfiles = memoryStore.children.map((child, index) => {
+  child.guardianId = `guardian-seed-${child.id}`;
+  normalizeChildText(child);
+  return guardianProfileRow(child);
+});
+memoryStore.mealEntries.forEach((meal) => {
+  meal.foods = meal.foods.map(upperText);
+  meal.preparationNotes = "";
+});
+memoryStore.users.forEach((user) => {
+  user.name = upperText(user.name);
+  user.residentAddress = upperText(user.residentAddress);
+  user.designation = upperText(user.designation);
+});
 
 async function initializeDatabase() {
   pool = await createDbPool();
@@ -145,6 +190,19 @@ async function seedDatabase() {
     );
   }
 
+  const [childrenWithoutGuardian] = await pool.query("SELECT * FROM children WHERE guardian_id IS NULL");
+  for (const row of childrenWithoutGuardian) {
+    const child = normalizeChildText({ ...toChild(row), guardianId: `guardian-seed-${row.id}` });
+    const guardianProfile = guardianProfileRow(child);
+    await pool.query(
+      `INSERT INTO guardian_profiles (id, linked_user_email, name, guardian_type, mother_name, father_name, resident_address, guardian_purok, guardian_hacienda, guardian_street, guardian_barangay, guardian_city_municipality, guardian_province)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE name=VALUES(name), resident_address=VALUES(resident_address)`,
+      Object.values(guardianProfile),
+    );
+    await pool.query("UPDATE children SET guardian_id = ? WHERE id = ?", [child.guardianId, child.id]);
+  }
+
   const [[{ totalMeals }]] = await pool.query("SELECT COUNT(*) AS totalMeals FROM meal_entries");
   if (totalMeals === 0) {
     await pool.query(
@@ -168,6 +226,7 @@ function formatDate(value) {
 function toChild(row) {
   return {
     id: row.id,
+    guardianId: row.guardian_id || undefined,
     firstName: row.first_name,
     middleName: row.middle_name || undefined,
     lastName: row.last_name,
@@ -210,10 +269,24 @@ function toMeal(row) {
     date: formatDate(row.date_value),
     mealType: row.meal_type,
     foods: typeof row.foods === "string" ? JSON.parse(row.foods) : row.foods,
+    preparationNotes: row.preparation_notes || "",
     calories: Number(row.calories),
     protein: Number(row.protein),
     carbs: Number(row.carbs),
     fat: Number(row.fat),
+  };
+}
+
+function toNutritionRecord(row) {
+  return {
+    id: row.id,
+    childId: row.child_id,
+    date: formatDate(row.date_value),
+    kind: row.record_type,
+    itemName: row.item_name,
+    amount: Number(row.amount),
+    unit: row.unit,
+    notes: row.notes || "",
   };
 }
 
@@ -271,6 +344,7 @@ async function getNutritionData() {
     return {
       children: memoryStore.children,
       mealEntries: memoryStore.mealEntries,
+      nutritionRecords: memoryStore.nutritionRecords,
       growthData: memoryStore.growthData,
       actionPlans: Object.values(memoryStore.actionPlans),
     };
@@ -278,6 +352,7 @@ async function getNutritionData() {
 
   const [childRows] = await pool.query("SELECT * FROM children ORDER BY created_at DESC, id DESC");
   const [mealRows] = await pool.query("SELECT * FROM meal_entries ORDER BY date_value DESC, created_at DESC");
+  const [nutritionRecordRows] = await pool.query("SELECT * FROM nutrition_records ORDER BY date_value DESC, created_at DESC");
   const [growthRows] = await pool.query("SELECT * FROM growth_records ORDER BY date_value ASC, id ASC");
   const [actionPlanRows] = await pool.query("SELECT * FROM nutrition_action_plans ORDER BY updated_at DESC");
 
@@ -290,6 +365,7 @@ async function getNutritionData() {
   return {
     children: childRows.map(toChild),
     mealEntries: mealRows.map(toMeal),
+    nutritionRecords: nutritionRecordRows.map(toNutritionRecord),
     growthData,
     actionPlans: actionPlanRows.map(toActionPlan),
   };
@@ -332,6 +408,7 @@ async function getNutritionDataForSession(session) {
   return {
     children: allowedChildren,
     mealEntries: data.mealEntries.filter((meal) => childIds.has(meal.childId)),
+    nutritionRecords: data.nutritionRecords.filter((record) => childIds.has(record.childId)),
     growthData: Object.fromEntries(Object.entries(data.growthData).filter(([childId]) => childIds.has(childId))),
     actionPlans: data.actionPlans.filter((plan) => childIds.has(plan.childId)),
   };
@@ -538,9 +615,9 @@ async function handleApi(request, response, pathname) {
       return true;
     }
     const { name, email, password, designation, assignedArea, contactNumber } = await readRequestBody(request);
-    const normalizedName = String(name || "").trim();
+    const normalizedName = upperText(name);
     const normalizedEmail = String(email || "").trim().toLowerCase();
-    const normalizedDesignation = String(designation || "").trim();
+    const normalizedDesignation = upperText(designation);
     const normalizedAssignedArea = String(assignedArea || "").trim();
     const normalizedContactNumber = String(contactNumber || "").trim();
 
@@ -597,9 +674,9 @@ async function handleApi(request, response, pathname) {
     }
     const emailKey = decodeURIComponent(bhwMatch[1]).trim().toLowerCase();
     const { name, email, password, designation, assignedArea, contactNumber } = await readRequestBody(request);
-    const normalizedName = String(name || "").trim();
+    const normalizedName = upperText(name);
     const normalizedEmail = String(email || "").trim().toLowerCase();
-    const normalizedDesignation = String(designation || "").trim();
+    const normalizedDesignation = upperText(designation);
     const normalizedAssignedArea = String(assignedArea || "").trim();
     const normalizedContactNumber = String(contactNumber || "").trim();
 
@@ -740,7 +817,7 @@ async function handleApi(request, response, pathname) {
   if (request.method === "POST" && pathname === "/api/auth/register") {
     const { name, email, password, residentAddress, contactNumber, residencyConfirmed, faceVerified, idDocument } = await readRequestBody(request);
     const normalizedEmail = String(email || "").trim().toLowerCase();
-    const normalizedAddress = String(residentAddress || "").trim();
+    const normalizedAddress = upperText(residentAddress);
     const normalizedContactNumber = String(contactNumber || "").trim();
 
     if (!normalizedAddress || residencyConfirmed !== true || faceVerified !== true || !idDocument?.name || !idDocument?.type || !idDocument?.data) {
@@ -775,7 +852,7 @@ async function handleApi(request, response, pathname) {
         return true;
       }
 
-      const normalizedName = String(name || "").trim();
+      const normalizedName = upperText(name);
       memoryStore.users.push({
         name: normalizedName,
         email: normalizedEmail,
@@ -801,7 +878,7 @@ async function handleApi(request, response, pathname) {
           verification_status, id_document_name, id_document_type, id_document_data
         ) VALUES (?, ?, ?, 'user', ?, ?, 1, 'pending', ?, ?, ?)`,
         [
-        String(name || "").trim(),
+        upperText(name),
         normalizedEmail,
         hashPassword(String(password || "")),
         normalizedAddress,
@@ -815,7 +892,7 @@ async function handleApi(request, response, pathname) {
         success: true,
         sessionToken: createSessionToken(normalizedEmail, "user"),
         user: {
-          name: String(name || "").trim(),
+          name: upperText(name),
           email: normalizedEmail,
           residentAddress: normalizedAddress,
           contactNumber: normalizedContactNumber,
@@ -865,8 +942,8 @@ async function handleApi(request, response, pathname) {
       sendJson(response, 403, { success: false, message: "You can only update your own guardian profile." });
       return true;
     }
-    const normalizedName = String(name || "").trim();
-    const normalizedAddress = String(residentAddress || "").trim();
+    const normalizedName = upperText(name);
+    const normalizedAddress = upperText(residentAddress);
     const normalizedContactNumber = String(contactNumber || "").trim();
 
     if (!normalizedName || !normalizedAddress) {
@@ -890,6 +967,7 @@ async function handleApi(request, response, pathname) {
       user.residentAddress = normalizedAddress;
       user.contactNumber = normalizedContactNumber;
       user.residencyConfirmed = true;
+      for (const profile of memoryStore.guardianProfiles || []) if (profile.linked_user_email === normalizedEmail) { profile.name = normalizedName; profile.resident_address = normalizedAddress; profile.contact_number = normalizedContactNumber; }
       sendJson(response, 200, { success: true, message: "Profile updated successfully.", user: toPublicUser(user) });
       return true;
     }
@@ -905,6 +983,8 @@ async function handleApi(request, response, pathname) {
       sendJson(response, 404, { success: false, message: "User account not found." });
       return true;
     }
+
+    await pool.query("UPDATE guardian_profiles SET name = ?, resident_address = ?, contact_number = ? WHERE linked_user_email = ?", [normalizedName, normalizedAddress, normalizedContactNumber || null, normalizedEmail]);
 
     sendJson(response, 200, {
       success: true,
@@ -929,7 +1009,7 @@ async function handleApi(request, response, pathname) {
       return true;
     }
     const normalizedRole = String(role || "").trim().toLowerCase();
-    const normalizedName = String(name || "").trim();
+    const normalizedName = upperText(name);
     const normalizedContactNumber = String(contactNumber || "").trim();
 
     if (!normalizedEmail || normalizedRole !== "bhw" || !normalizedName) {
@@ -1028,6 +1108,7 @@ async function handleApi(request, response, pathname) {
         return true;
       }
       child.createdByEmail = guardian.email;
+      child.guardianId = `guardian-user-${hashPassword(guardian.email).slice(0, 24)}`;
       child.parentName = guardian.name;
       child.motherName = guardian.name;
       child.address = guardian.residentAddress;
@@ -1048,12 +1129,16 @@ async function handleApi(request, response, pathname) {
         child.assignedBhwEmail = staff?.email || session.email;
       }
     }
+    if (child) normalizeChildText(child);
     if (!child?.id || !child?.firstName || !child?.lastName || !child?.birthDate || !child?.gender || !isPositiveNumber(child.weight) || !isPositiveNumber(child.height)) {
       sendJson(response, 400, { message: "Child name, birthdate, gender, weight, and height are required." });
       return true;
     }
 
     if (usingMemoryStore) {
+      memoryStore.guardianProfiles ||= [];
+      memoryStore.guardianProfiles = memoryStore.guardianProfiles.filter((profile) => profile.id !== child.guardianId);
+      memoryStore.guardianProfiles.push(guardianProfileRow(child));
       memoryStore.children.unshift(child);
       if (growthRecord) {
         memoryStore.growthData[child.id] = memoryStore.growthData[child.id] || [];
@@ -1063,15 +1148,23 @@ async function handleApi(request, response, pathname) {
       return true;
     }
 
+    const guardianProfile = guardianProfileRow(child);
+    await pool.query(
+      `INSERT INTO guardian_profiles (id, linked_user_email, name, guardian_type, mother_name, father_name, resident_address, guardian_purok, guardian_hacienda, guardian_street, guardian_barangay, guardian_city_municipality, guardian_province)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE linked_user_email=VALUES(linked_user_email), name=VALUES(name), guardian_type=VALUES(guardian_type), mother_name=VALUES(mother_name), father_name=VALUES(father_name), resident_address=VALUES(resident_address), guardian_purok=VALUES(guardian_purok), guardian_hacienda=VALUES(guardian_hacienda), guardian_street=VALUES(guardian_street), guardian_barangay=VALUES(guardian_barangay), guardian_city_municipality=VALUES(guardian_city_municipality), guardian_province=VALUES(guardian_province)`,
+      Object.values(guardianProfile),
+    );
     await pool.query(
       `INSERT INTO children (
-        id, first_name, middle_name, last_name, name, birth_date, age, age_display, gender,
+        id, guardian_id, first_name, middle_name, last_name, name, birth_date, age, age_display, gender,
         weight, height, bmi, status, avatar, parent_name, guardian_type, mother_name, father_name, parent_address,
         guardian_purok, guardian_hacienda, guardian_street, guardian_barangay, guardian_city_municipality, guardian_province,
         assigned_area, assigned_bhw_name, assigned_bhw_email, allergies, created_by_email, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         child.id,
+        child.guardianId,
         child.firstName,
         child.middleName || null,
         child.lastName,
@@ -1142,11 +1235,11 @@ async function handleApi(request, response, pathname) {
     const normalizedPlan = {
       childId,
       severity: plan.severity,
-      summary: String(plan.summary),
-      recommendations: Array.isArray(plan.recommendations) ? plan.recommendations : [],
+      summary: upperText(plan.summary),
+      recommendations: Array.isArray(plan.recommendations) ? plan.recommendations.map(upperText) : [],
       followUpDate: String(plan.followUpDate).slice(0, 10),
-      targetSummary: String(plan.targetSummary),
-      bhwNotes: String(plan.bhwNotes || ""),
+      targetSummary: upperText(plan.targetSummary),
+      bhwNotes: upperText(plan.bhwNotes),
       completedAt: plan.completedAt ? String(plan.completedAt).slice(0, 10) : undefined,
       updatedAt: new Date().toISOString().slice(0, 10),
     };
@@ -1195,6 +1288,7 @@ async function handleApi(request, response, pathname) {
       }
     }
 
+    if (child) normalizeChildText(child);
     if (!child?.id || child.id !== childId || !child?.firstName || !child?.lastName || !child?.birthDate || !child?.gender || !isPositiveNumber(child.weight) || !isPositiveNumber(child.height)) {
       sendJson(response, 400, { message: "Child name, birthdate, gender, weight, and height are required." });
       return true;
@@ -1218,6 +1312,9 @@ async function handleApi(request, response, pathname) {
         child.assignedBhwEmail = existing.assignedBhwEmail;
         child.assignedBhwName = existing.assignedBhwName;
       }
+      memoryStore.guardianProfiles ||= [];
+      memoryStore.guardianProfiles = memoryStore.guardianProfiles.filter((profile) => profile.id !== child.guardianId);
+      memoryStore.guardianProfiles.push(guardianProfileRow(child));
       memoryStore.children[existingIndex] = child;
       sendJson(response, 200, { child });
       return true;
@@ -1229,14 +1326,22 @@ async function handleApi(request, response, pathname) {
       child.assignedBhwName = assignedRows[0].assigned_bhw_name;
       child.assignedBhwEmail = assignedRows[0].assigned_bhw_email;
     }
+    const guardianProfile = guardianProfileRow(child);
+    await pool.query(
+      `INSERT INTO guardian_profiles (id, linked_user_email, name, guardian_type, mother_name, father_name, resident_address, guardian_purok, guardian_hacienda, guardian_street, guardian_barangay, guardian_city_municipality, guardian_province)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE linked_user_email=VALUES(linked_user_email), name=VALUES(name), guardian_type=VALUES(guardian_type), mother_name=VALUES(mother_name), father_name=VALUES(father_name), resident_address=VALUES(resident_address), guardian_purok=VALUES(guardian_purok), guardian_hacienda=VALUES(guardian_hacienda), guardian_street=VALUES(guardian_street), guardian_barangay=VALUES(guardian_barangay), guardian_city_municipality=VALUES(guardian_city_municipality), guardian_province=VALUES(guardian_province)`,
+      Object.values(guardianProfile),
+    );
     const [result] = await pool.query(
       `UPDATE children SET
-        first_name = ?, middle_name = ?, last_name = ?, name = ?, birth_date = ?, age = ?, age_display = ?, gender = ?,
+        guardian_id = ?, first_name = ?, middle_name = ?, last_name = ?, name = ?, birth_date = ?, age = ?, age_display = ?, gender = ?,
         weight = ?, height = ?, bmi = ?, status = ?, avatar = ?, parent_name = ?, guardian_type = ?, mother_name = ?, father_name = ?, parent_address = ?,
         guardian_purok = ?, guardian_hacienda = ?, guardian_street = ?, guardian_barangay = ?, guardian_city_municipality = ?, guardian_province = ?,
         assigned_area = ?, assigned_bhw_name = ?, assigned_bhw_email = ?, allergies = ?, updated_at = ?
       WHERE id = ?`,
       [
+        child.guardianId,
         child.firstName,
         child.middleName || null,
         child.lastName,
@@ -1290,6 +1395,8 @@ async function handleApi(request, response, pathname) {
       sendJson(response, 400, { message: "A valid child, date, food list, and non-negative nutrition estimate are required." });
       return true;
     }
+    meal.foods = meal.foods.map(upperText);
+    meal.preparationNotes = upperText(meal.preparationNotes);
     if (usingMemoryStore) {
       const accessibleChild = memoryStore.children.find((child) => child.id === meal.childId && (
         session.role === "user"
@@ -1317,10 +1424,101 @@ async function handleApi(request, response, pathname) {
     }
 
     await pool.query(
-      "INSERT INTO meal_entries (id, child_id, date_value, meal_type, foods, calories, protein, carbs, fat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [meal.id, meal.childId, meal.date, meal.mealType, JSON.stringify(meal.foods), meal.calories, meal.protein, meal.carbs, meal.fat],
+      "INSERT INTO meal_entries (id, child_id, date_value, meal_type, foods, calories, protein, carbs, fat, preparation_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [meal.id, meal.childId, meal.date, meal.mealType, JSON.stringify(meal.foods), meal.calories, meal.protein, meal.carbs, meal.fat, meal.preparationNotes],
     );
     sendJson(response, 201, { meal });
+    return true;
+  }
+
+  if (request.method === "POST" && pathname === "/api/nutrition-records") {
+    const session = sessionHasRole(request, "user", "bhw");
+    if (!session) {
+      sendJson(response, 403, { message: "Guardian or BHW access is required to add a vitamin or additional-food record." });
+      return true;
+    }
+    const { record } = await readRequestBody(request);
+    if (!record?.id || !record.childId || !/^\d{4}-\d{2}-\d{2}$/.test(record.date) || !["vitamin", "additional_food"].includes(record.kind) || !String(record.itemName || "").trim() || String(record.itemName).trim().length > 180 || !isPositiveNumber(record.amount) || !String(record.unit || "").trim() || String(record.unit).trim().length > 40) {
+      sendJson(response, 400, { message: "Choose a child, record type, date, item, positive amount, and unit." });
+      return true;
+    }
+    record.itemName = upperText(record.itemName);
+    record.unit = upperText(record.unit);
+    record.notes = upperText(record.notes);
+    if (usingMemoryStore) {
+      const accessibleChild = memoryStore.children.find((child) => child.id === record.childId && (
+        session.role === "user"
+          ? child.createdByEmail?.toLowerCase() === session.email
+          : child.assignedArea === memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")?.assignedArea
+      ));
+      if (!accessibleChild) {
+        sendJson(response, 403, { message: session.role === "user" ? "You can only record items for a child linked to your guardian account." : "This child is outside your assigned area." });
+        return true;
+      }
+      memoryStore.nutritionRecords.unshift(record);
+      sendJson(response, 201, { record });
+      return true;
+    }
+    const [[accessibleChild]] = session.role === "user"
+      ? await pool.query("SELECT id FROM children WHERE id = ? AND created_by_email = ? LIMIT 1", [record.childId, session.email])
+      : await (async () => {
+          const [[staff]] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
+          return pool.query("SELECT id FROM children WHERE id = ? AND assigned_area = ? LIMIT 1", [record.childId, staff?.assigned_area || ""]);
+        })();
+    if (!accessibleChild) {
+      sendJson(response, 403, { message: session.role === "user" ? "You can only record items for a child linked to your guardian account." : "This child is outside your assigned area." });
+      return true;
+    }
+    await pool.query(
+      "INSERT INTO nutrition_records (id, child_id, date_value, record_type, item_name, amount, unit, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [record.id, record.childId, record.date, record.kind, record.itemName, record.amount, record.unit, record.notes],
+    );
+    sendJson(response, 201, { record });
+    return true;
+  }
+
+  if (request.method === "PATCH" && pathname.startsWith("/api/nutrition-records/")) {
+    const session = sessionHasRole(request, "admin", "bhw");
+    if (!session) {
+      sendJson(response, 403, { message: "BHW or Admin access is required to edit vitamin records." });
+      return true;
+    }
+    const recordId = decodeURIComponent(pathname.slice("/api/nutrition-records/".length));
+    const { record } = await readRequestBody(request);
+    if (!recordId || record?.id !== recordId || !record.childId || !/^\d{4}-\d{2}-\d{2}$/.test(record.date) || record.kind !== "vitamin" || !String(record.itemName || "").trim() || String(record.itemName).trim().length > 180 || !isPositiveNumber(record.amount) || !String(record.unit || "").trim() || String(record.unit).trim().length > 40) {
+      sendJson(response, 400, { message: "A valid vitamin date, item, positive amount, and unit are required." });
+      return true;
+    }
+    record.itemName = upperText(record.itemName);
+    record.unit = upperText(record.unit);
+    record.notes = upperText(record.notes);
+
+    if (usingMemoryStore) {
+      const existing = memoryStore.nutritionRecords.find((item) => item.id === recordId && item.kind === "vitamin");
+      const staffArea = session.role === "bhw" ? memoryStore.users.find((user) => user.email === session.email && user.role === "bhw")?.assignedArea : undefined;
+      const accessibleChild = existing && existing.childId === record.childId && memoryStore.children.find((child) => child.id === existing.childId && (session.role === "admin" || child.assignedArea === staffArea));
+      if (!accessibleChild) {
+        sendJson(response, 403, { message: "This vitamin record is not available in your account scope." });
+        return true;
+      }
+      Object.assign(existing, { date: record.date, itemName: record.itemName, amount: record.amount, unit: record.unit, notes: record.notes });
+      sendJson(response, 200, { record: existing });
+      return true;
+    }
+
+    const [existingRows] = session.role === "admin"
+      ? await pool.query("SELECT nr.id, nr.child_id AS childId FROM nutrition_records nr WHERE nr.id = ? AND nr.record_type = 'vitamin' LIMIT 1", [recordId])
+      : await (async () => {
+          const [[staff]] = await pool.query("SELECT assigned_area FROM users WHERE email = ? AND role = 'bhw' LIMIT 1", [session.email]);
+          return pool.query("SELECT nr.id, nr.child_id AS childId FROM nutrition_records nr JOIN children c ON c.id = nr.child_id WHERE nr.id = ? AND nr.record_type = 'vitamin' AND c.assigned_area = ? LIMIT 1", [recordId, staff?.assigned_area || ""]);
+        })();
+    const existing = existingRows[0];
+    if (!existing || existing.childId !== record.childId) {
+      sendJson(response, 403, { message: "This vitamin record is not available in your account scope." });
+      return true;
+    }
+    await pool.query("UPDATE nutrition_records SET date_value = ?, item_name = ?, amount = ?, unit = ?, notes = ? WHERE id = ? AND record_type = 'vitamin'", [record.date, record.itemName, record.amount, record.unit, record.notes, recordId]);
+    sendJson(response, 200, { record });
     return true;
   }
 

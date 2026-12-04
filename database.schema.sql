@@ -22,8 +22,29 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Guardian demographic/contact details live independently from child records.
+CREATE TABLE IF NOT EXISTS guardian_profiles (
+  id VARCHAR(64) PRIMARY KEY,
+  linked_user_email VARCHAR(190) NULL,
+  name VARCHAR(150) NOT NULL,
+  guardian_type VARCHAR(30) NULL,
+  mother_name VARCHAR(150) NULL,
+  father_name VARCHAR(150) NULL,
+  resident_address TEXT NULL,
+  guardian_purok VARCHAR(120) NULL,
+  guardian_hacienda VARCHAR(120) NULL,
+  guardian_street VARCHAR(160) NULL,
+  guardian_barangay VARCHAR(120) NULL,
+  guardian_city_municipality VARCHAR(120) NULL,
+  guardian_province VARCHAR(120) NULL,
+  contact_number VARCHAR(40) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_guardian_email (linked_user_email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS children (
   id VARCHAR(64) PRIMARY KEY,
+  guardian_id VARCHAR(64) NULL,
   first_name VARCHAR(100) NOT NULL,
   middle_name VARCHAR(100) NULL,
   last_name VARCHAR(100) NOT NULL,
@@ -54,7 +75,8 @@ CREATE TABLE IF NOT EXISTS children (
   allergies TEXT NULL,
   created_by_email VARCHAR(190) NULL,
   updated_at VARCHAR(10) NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_child_guardian_profile FOREIGN KEY (guardian_id) REFERENCES guardian_profiles(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS meal_entries (
@@ -67,9 +89,24 @@ CREATE TABLE IF NOT EXISTS meal_entries (
   protein DECIMAL(6,2) NOT NULL,
   carbs DECIMAL(6,2) NOT NULL,
   fat DECIMAL(6,2) NOT NULL,
+  preparation_notes TEXT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_meal_child (child_id),
   CONSTRAINT fk_meal_child FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS nutrition_records (
+  id VARCHAR(64) PRIMARY KEY,
+  child_id VARCHAR(64) NOT NULL,
+  date_value DATE NOT NULL,
+  record_type ENUM('vitamin', 'additional_food') NOT NULL,
+  item_name VARCHAR(180) NOT NULL,
+  amount DECIMAL(8,2) NOT NULL,
+  unit VARCHAR(40) NOT NULL,
+  notes TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_nutrition_record_child_date (child_id, date_value),
+  CONSTRAINT fk_nutrition_record_child FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS growth_records (
